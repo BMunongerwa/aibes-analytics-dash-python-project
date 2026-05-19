@@ -1,0 +1,81 @@
+2026-05-18 09:36:10,914 - app - INFO - All connections cleaned up successfully
+2026-05-18 09:36:29,993 - app - INFO - Database tables initialized successfully
+2026-05-18 09:36:30,036 - app - INFO - Database tables initialized successfully
+2026-05-18 09:36:30,037 - app - INFO - All connections cleaned up successfully
+2026-05-18 09:36:30,037 - app - INFO - All connections cleaned up successfully
+2026-05-18 09:41:31,471 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 09:41:31,476 - dash.dash - INFO - Dash is running on http://127.0.0.1:8050/
+
+2026-05-18 09:41:38,392 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 09:41:59,092 - apps.db_connection - INFO - Attempting to connect to database: localhost:3306/aibesleengate
+2026-05-18 09:42:01,387 - apps.db_connection - INFO - Database connection successful
+2026-05-18 09:42:01,880 - __main__ - INFO - Attempting connection check for user f80615ce-71a1-4d62-8c5c-3aa550306d3c
+2026-05-18 09:42:03,928 - __main__ - INFO - Connection check successful
+2026-05-18 09:42:07,526 - apps.auth - INFO - aibes_analytics_user table initialized successfully in MySQL database
+2026-05-18 09:42:07,529 - apps.auth - INFO - Default admin user 'aibes_analytic_admin' already exists
+2026-05-18 09:42:07,536 - apps.auth - INFO - aibes_analytics_user table initialized successfully in MySQL database
+2026-05-18 09:42:07,539 - apps.auth - INFO - Default admin user 'aibes_analytic_admin' already exists
+2026-05-18 09:42:07,574 - apps.auth - INFO - User logged in successfully: Batiee
+2026-05-18 09:42:07,575 - apps.login - INFO - User logged in: Batiee
+2026-05-18 09:42:08,140 - __main__ - INFO - Attempting connection check for user d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 09:42:10,189 - __main__ - INFO - Connection check successful
+2026-05-18 09:42:23,052 - __main__ - INFO - Attempting connection check for user d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 09:42:25,096 - __main__ - INFO - Connection check successful
+2026-05-18 09:42:30,956 - __main__ - INFO - Attempting connection check for user d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 09:42:33,046 - __main__ - INFO - Connection check successful
+2026-05-18 09:42:33,862 - __main__ - INFO - Attempting connection check for user d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 09:42:36,931 - __main__ - INFO - Connection check successful
+2026-05-18 09:45:21,471 - __main__ - INFO - Attempting connection check for user d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 09:45:21,701 - apps.reports - INFO - Reports directory set to: C:\generated_reports
+2026-05-18 09:45:23,512 - __main__ - INFO - Connection check successful
+2026-05-18 09:45:29,455 - apps.reports_view - INFO - Looking for report at: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 09:45:29,457 - apps.reports_view - INFO - Report found on disk: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 09:45:29,641 - __main__ - INFO - Serving report from disk: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 09:45:51,607 - apps.reports - INFO - Report file agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf has been deleted from filesystem
+2026-05-18 09:46:06,971 - apps.reports - INFO - Report metadata storage to database is disabled; report saved to disk only.
+2026-05-18 09:46:06,973 - apps.reports - INFO - Agent report agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf has been saved to disk and database
+2026-05-18 09:46:10,143 - apps.reports_view - INFO - Looking for report at: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 09:46:10,147 - apps.reports_view - INFO - Report found on disk: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 09:46:10,363 - __main__ - INFO - Serving report from disk: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 09:49:47,876 - __main__ - INFO - Cleaning up connection for user: f80615ce-71a1-4d62-8c5c-3aa550306d3c
+2026-05-18 09:49:48,011 - __main__ - INFO - Cleaning up connection for user: d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 09:49:48,041 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 09:50:01,648 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 09:50:15,909 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 09:50:23,758 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 09:52:39,278 - apps.db_connection - INFO - Attempting to connect to database: localhost:3306/aibesleengate
+2026-05-18 09:52:41,446 - apps.db_connection - INFO - Database connection successful
+2026-05-18 09:52:42,125 - __main__ - INFO - Attempting connection check for user ddfcb006-c301-4d2d-866a-bfa5f56ae980
+2026-05-18 09:52:44,206 - __main__ - INFO - Connection check successful
+2026-05-18 09:52:48,259 - apps.auth - INFO - aibes_analytics_user table initialized successfully in MySQL database
+2026-05-18 09:52:48,261 - apps.auth - INFO - Default admin user 'aibes_analytic_admin' already exists
+2026-05-18 09:52:48,263 - apps.auth - INFO - aibes_analytics_user table initialized successfully in MySQL database
+2026-05-18 09:52:48,265 - apps.auth - INFO - Default admin user 'aibes_analytic_admin' already exists
+2026-05-18 09:52:48,283 - apps.auth - INFO - User logged in successfully: Batiee
+2026-05-18 09:52:48,284 - apps.login - INFO - User logged in: Batiee
+2026-05-18 09:52:48,898 - __main__ - INFO - Attempting connection check for user d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 09:52:50,922 - __main__ - INFO - Connection check successful
+2026-05-18 09:53:01,186 - __main__ - INFO - Attempting connection check for user d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 09:53:01,476 - apps.reports - INFO - Reports directory set to: C:\generated_reports
+2026-05-18 09:53:03,256 - __main__ - INFO - Connection check successful
+2026-05-18 09:53:13,904 - apps.reports - INFO - Report file agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf has been deleted from filesystem
+2026-05-18 09:53:26,746 - apps.reports - INFO - Report metadata storage to database is disabled; report saved to disk only.
+2026-05-18 09:53:26,746 - apps.reports - INFO - Agent report agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf has been saved to disk and database
+2026-05-18 09:53:30,462 - apps.reports_view - INFO - Looking for report at: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 09:53:30,463 - apps.reports_view - INFO - Report found on disk: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 09:53:30,632 - __main__ - INFO - Serving report from disk: C:\generated_reports\agent_report_d44e8512c5633015_20250518_20260518_yearly.pdf
+2026-05-18 10:10:17,314 - __main__ - INFO - Cleaning up connection for user: ddfcb006-c301-4d2d-866a-bfa5f56ae980
+2026-05-18 10:10:17,360 - __main__ - INFO - Cleaning up connection for user: d1f5bae6-8153-4e13-94ae-956877595c09
+2026-05-18 10:10:17,363 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 10:10:26,260 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 10:10:28,134 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 10:10:34,752 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 10:10:43,026 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 10:10:56,663 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 10:11:06,474 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 10:11:13,537 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 10:11:43,896 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 10:11:50,436 - __main__ - INFO - Database tables initialized successfully
+2026-05-18 10:13:34,219 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 10:16:26,058 - __main__ - INFO - All connections cleaned up successfully
+2026-05-18 10:16:26,969 - __main__ - INFO - All connections cleaned up successfully

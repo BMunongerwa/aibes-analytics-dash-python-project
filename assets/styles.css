@@ -1,0 +1,1055 @@
+/* assets/style.css */
+
+.navbar:not(.homepage-navbar) {
+    display: none;
+}
+
+/* Homepage Navbar */
+.homepage-navbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 70px;
+    background: linear-gradient(135deg, #111d31 0%, #2c5aa0 100%);
+    color: aliceblue;
+    z-index: 1050;
+    display: flex;
+    align-items: center;
+    padding: 0 2rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.homepage-navbar .logo {
+    display: flex;
+    align-items: center;
+    margin-right: auto;
+}
+
+.homepage-navbar .nav-link {
+    color: rgba(255, 255, 255, 0.7);
+    margin: 0 5px;
+    text-decoration: none;
+    transition: all 0.3s ease;
+    font-weight: 500;
+    font-size: 0.95rem;
+    padding: 0.5rem 0.75rem !important;
+    border-radius: 4px;
+}
+
+.homepage-navbar .nav-link:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.1);
+    transform: translateY(-2px);
+}
+
+.homepage-navbar .nav-link.active {
+    color: #4facfe;
+    font-weight: 600;
+    background-color: rgba(79, 172, 254, 0.15);
+    border-bottom: 2px solid #4facfe;
+}
+
+/* Dynamic Collapsible Sidebar */
+.sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    width: 250px;
+    background: linear-gradient(135deg, #111d31 0%, #2c5aa0 100%);
+    color: aliceblue;
+    z-index: 1040;
+    transition: all 0.3s ease;
+    box-shadow: 4px 0 20px rgba(0, 0, 0, 0.15);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.sidebar.collapsed {
+    width: 60px;
+}
+
+.sidebar-header {
+    height: 70px;
+    display: flex;
+    align-items: center;
+    padding: 0 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    flex-shrink: 0;
+}
+
+.sidebar-header .logo-text {
+    margin-left: 12px;
+    font-size: 1.25rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.sidebar.collapsed .logo-text {
+    display: none;
+}
+
+.sidebar-toggle {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 1.25rem;
+    cursor: pointer;
+    padding: 0.5rem;
+    margin-left: auto;
+    border-radius: 4px;
+    transition: all 0.3s ease;
+}
+
+.sidebar-toggle:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.sidebar-nav {
+    flex: 1;
+    padding: 1rem 0;
+    overflow-y: auto;
+}
+
+.nav-item {
+    margin-bottom: 5px;
+}
+
+.nav-link {
+    display: flex;
+    align-items: center;
+    color: rgba(255, 255, 255, 0.7);
+    text-decoration: none;
+    padding: 0.75rem 1rem;
+    transition: all 0.3s ease;
+    font-weight: 500;
+    font-size: 0.95rem;
+    border-radius: 0;
+    white-space: nowrap;
+}
+
+.nav-link:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.nav-link.active {
+    color: #4facfe;
+    background-color: rgba(79, 172, 254, 0.15);
+    border-left: 3px solid #4facfe;
+}
+
+.nav-link i {
+    min-width: 20px;
+    margin-right: 12px;
+    font-size: 1.1rem;
+    text-align: center;
+}
+
+.sidebar.collapsed .nav-link span {
+    display: none;
+}
+
+.sidebar.collapsed .nav-link i {
+    margin-right: 0;
+    font-size: 1.25rem;
+}
+
+.sidebar.collapsed .nav-link {
+    justify-content: center;
+    padding: 1rem;
+}
+
+/* Main Content */
+.main-content {
+    margin-top: 0;
+    margin-left: 250px;
+    padding: 2rem;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    transition: margin-left 0.3s ease;
+}
+
+.sidebar.collapsed~.main-content {
+    margin-left: 60px;
+}
+
+/* Filters moved to sidebar */
+.sidebar-filters {
+    padding: 1rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    flex-shrink: 0;
+}
+
+.sidebar-filters h6 {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 1rem;
+}
+
+.sidebar.collapsed .sidebar-filters {
+    display: none;
+}
+
+.filter-section {
+    margin-bottom: 1rem;
+}
+
+.filter-section:last-child {
+    margin-bottom: 0;
+}
+
+.filter-section label {
+    display: block;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.85rem;
+    margin-bottom: 0.5rem;
+}
+
+.filter-section .form-control,
+.filter-section .form-select {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: white;
+    border-radius: 4px;
+    padding: 0.5rem;
+}
+
+.filter-section .form-control:focus,
+.filter-section .form-select:focus {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: #4facfe;
+    box-shadow: 0 0 0 2px rgba(79, 172, 254, 0.25);
+}
+
+.filter-section .form-control::placeholder {
+    color: rgba(255, 255, 255, 0.5);
+}
+
+/* Radio group styling */
+.radio-group {
+    display: flex;
+    flex-direction: column;
+}
+
+.radio-group .form-check {
+    margin-bottom: 0.5rem;
+}
+
+.radio-group .form-check-input {
+    background-color: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+.radio-group .form-check-input:checked {
+    background-color: #4facfe;
+    border-color: #4facfe;
+}
+
+.radio-group .form-check-label {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.9rem;
+}
+
+/* Homepage specific styles */
+.homepage-content {
+    margin-top: 70px;
+    min-height: calc(100vh - 70px);
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+}
+
+.full-height-page {
+    min-height: calc(50vh - 70px);
+    display: flex;
+    flex-direction: column;
+}
+
+/* Database Connection Background */
+.db-connection-background {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background-image: linear-gradient(135deg, rgba(102, 126, 234, 0.95), rgba(118, 75, 162, 0.95)), url('/assets/backimage.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: 0.95;
+    z-index: -1;
+}
+
+.db-connection-content {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+}
+
+/* Modern Filter Card (for homepage) */
+.modern-filter-card {
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
+    box-shadow: 0 6px 25px rgba(0, 0, 0, 0.1);
+    border-left: 4px solid #4facfe;
+    transition: all 0.3s ease;
+}
+
+.modern-filter-card:hover {
+    box-shadow: 0 8px 35px rgba(0, 0, 0, 0.15);
+    transform: translateY(-2px);
+}
+
+.modern-radio-group .form-check {
+    margin-right: 25px;
+    margin-bottom: 10px;
+}
+
+.modern-radio-group .form-check-input {
+    transform: scale(1.25);
+    margin-right: 8px;
+    cursor: pointer;
+    accent-color: #4facfe;
+}
+
+.modern-radio-group .form-check-label {
+    font-weight: 600;
+    color: #333333;
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.95rem;
+}
+
+/* Modern Dropdown */
+.modern-dropdown .Select-control {
+    border-radius: 8px;
+    border: 2px solid #e0e0e0;
+    min-height: 40px;
+    transition: all 0.2s ease;
+    background-color: #ffffff;
+}
+
+.modern-dropdown .Select-control:hover {
+    border-color: #4facfe;
+    box-shadow: 0 2px 8px rgba(79, 172, 254, 0.1);
+}
+
+.modern-dropdown .Select-control.is-open {
+    border-color: #4facfe;
+    box-shadow: 0 4px 12px rgba(79, 172, 254, 0.2);
+}
+
+/* Modern Buttons */
+.modern-btn {
+    border-radius: 8px;
+    font-weight: 600;
+    padding: 8px 16px;
+    transition: all 0.3s ease;
+    border: none;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-size: 0.85rem;
+}
+
+.modern-btn:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+
+.modern-btn:active {
+    transform: translateY(-1px);
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    border: none;
+}
+
+.btn-primary:hover {
+    background: linear-gradient(135deg, #2e7fd9 0%, #0094d9 100%);
+}
+
+/* Modern Card Styling */
+.card {
+    border: none;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    transition: all 0.3s ease;
+    background: #ffffff;
+    overflow: hidden;
+}
+
+.card:hover {
+    transform: translateY(-7px);
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.15);
+}
+
+.card-header {
+    background: #12385C;
+    border: none;
+    color: white;
+    padding: 1rem 1.5rem;
+    font-weight: 600;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+}
+
+@media (max-width: 768px) {
+    /* Mobile top overlay menu for the sidebar */
+    #main-sidebar {
+        width: 100% !important;
+        left: 0 !important;
+        right: 0 !important;
+        top: 60px !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        opacity: 0 !important;
+        transform: translateY(-20px) !important;
+        transition: all 0.3s ease !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15) !important;
+        border-radius: 0 !important;
+        margin: 0 !important;
+        z-index: 1051 !important;
+    }
+
+    /* Make page content use full width */
+    #page-content {
+        margin-left: 0 !important;
+        margin-top: 60px !important;
+        padding: 1rem !important;
+    }
+
+    /* Reduce navbar height for mobile */
+    .homepage-navbar {
+        height: 56px !important;
+        padding: 0 1rem !important;
+    }
+
+    /* Cards stack and take full width */
+    .card {
+        margin-bottom: 1rem !important;
+        width: 100% !important;
+    }
+
+    /* Make Plotly graph elements responsive */
+    .js-plotly-plot {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 240px !important;
+    }
+
+    /* Make filter controls more compact */
+    .filter-section .form-control,
+    .filter-section .form-select {
+        font-size: 0.95rem !important;
+    }
+}
+
+.card-body {
+    padding: 1.5rem;
+}
+
+/* Modern Input Fields */
+.form-control,
+.form-select {
+    border-radius: 8px;
+    border: 2px solid #e0e0e0;
+    padding: 0.75rem 1rem;
+    transition: all 0.3s ease;
+    font-size: 0.95rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: #4facfe;
+    box-shadow: 0 0 0 3px rgba(79, 172, 254, 0.1);
+}
+
+/* Small Text Labels */
+.text-muted {
+    color: #7a8fa3 !important;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Metric Cards */
+.text-success,
+.text-primary,
+.text-info,
+.text-warning {
+    font-weight: 700;
+}
+
+/* Chatbot Animations */
+@keyframes pulse {
+    0% {
+        transform: scale(1);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    }
+
+    50% {
+        transform: scale(1.05);
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    100% {
+        transform: scale(1);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    }
+}
+
+.chatbot-pulse {
+    animation: pulse 1s infinite;
+}
+
+@keyframes typingDot {
+
+    0%,
+    60%,
+    100% {
+        transform: translateY(0);
+    }
+
+    30% {
+        transform: translateY(-5px);
+    }
+}
+
+/* Chat history container - show earliest at top (normal order) */
+#chat-history {
+    display: flex;
+    flex-direction: column;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+/* Typing indicator dots animation */
+.typing-dot {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: #007bff;
+    margin-right: 4px;
+    animation: typingDot 20.4s infinite;
+}
+
+.typing-dot:nth-child(2) {
+    animation-delay: 20.2s;
+}
+
+.typing-dot:nth-child(3) {
+    animation-delay: 20.4s;
+}
+
+/* Ensure proper stacking order */
+.modal-body {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Responsive adjustments */
+@media (max-width: 992px) {
+    .sidebar {
+        width: 60px;
+    }
+
+    .sidebar:not(.expanded) .logo-text,
+    .sidebar:not(.expanded) .nav-link span,
+    .sidebar:not(.expanded) .sidebar-filters {
+        display: none;
+    }
+
+    .sidebar:not(.expanded) .nav-link {
+        justify-content: center;
+        padding: 1rem;
+    }
+
+    .sidebar:not(.expanded) .nav-link i {
+        margin-right: 0;
+        font-size: 1.25rem;
+    }
+
+    .main-content {
+        margin-left: 60px;
+    }
+
+    .sidebar.expanded {
+        width: 250px;
+    }
+
+    .sidebar.expanded .logo-text,
+    .sidebar.expanded .nav-link span,
+    .sidebar.expanded .sidebar-filters {
+        display: block;
+    }
+
+    .sidebar.expanded .nav-link {
+        justify-content: flex-start;
+        padding: 0.75rem 1rem;
+    }
+
+    .sidebar.expanded .nav-link i {
+        margin-right: 12px;
+        font-size: 1.1rem;
+    }
+
+    .sidebar.expanded~.main-content {
+        margin-left: 250px;
+    }
+
+    .modern-filter-card .card-body {
+        padding: 1.25rem;
+    }
+
+    .modern-btn {
+        margin-bottom: 8px;
+        width: auto;
+    }
+
+    .d-flex.flex-wrap.justify-content-end {
+        justify-content: center !important;
+    }
+
+    .card-header {
+        padding: 0.85rem 1.25rem;
+        font-size: 0.95rem;
+    }
+}
+
+@media (max-width: 576px) {
+    .sidebar {
+        width: 0 !important;
+        overflow: hidden;
+    }
+
+    .sidebar.visible {
+        width: 250px !important;
+    }
+
+    .main-content {
+        margin-left: 0 !important;
+    }
+
+    .sidebar.visible~.main-content {
+        margin-left: 250px !important;
+    }
+
+    .card {
+        border-radius: 10px;
+    }
+
+    .card-header {
+        padding: 0.75rem 1rem;
+        font-size: 0.9rem;
+    }
+
+    .card-body {
+        padding: 1rem;
+    }
+
+    .text-center h2 {
+        font-size: 1.75rem;
+    }
+
+    .text-center h4 {
+        font-size: 0.9rem;
+    }
+
+    .settings-tabs-container .nav-link {
+        color: #ef4d12 !important;
+        font-weight: 500;
+        border: none !important;
+        background: transparent !important;
+        border-radius: 0.375rem 0.375rem 0 0 !important;
+        padding: 0.5rem 1rem !important;
+        transition: all 0.2s ease;
+    }
+
+    .settings-tabs-container .nav-link.active {
+        color: #198754 !important;
+        font-weight: 700;
+        border-bottom: 3px solid #198754 !important;
+    }
+
+    .settings-tabs-container .nav-link:hover {
+        color: #15784b !important;
+        background-color: rgba(214, 22, 22, 0.03) !important;
+    }
+
+    .nav-link:not(.active) {
+        color: #6c757d !important;
+        background-color: #f8f9fa;
+    }
+
+    .nav-link.active {
+        color: #198754 !important;
+        font-weight: bold;
+        background-color: white;
+    }
+
+    .nav-link:hover:not(.active) {
+        color: #495057 !important;
+        background-color: #e9ecef;
+    }
+}
+
+/* Clickable KPI Cards */
+.kpi-card {
+    cursor: pointer !important;
+    transition: all 0.3s ease !important;
+}
+
+.kpi-card:hover {
+    transform: translateY(-5px) !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3) !important;
+}
+
+.kpi-card:active {
+    transform: translateY(-2px) !important;
+}
+
+/* Clickable graph content divs */
+#stands-sold-content,
+#deposits-installments-content,
+#project-comparison-content,
+#dashboard-agent-sales-content,
+#customer-account-status-content {
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+}
+
+#stands-sold-content:hover,
+#deposits-installments-content:hover,
+#project-comparison-content:hover,
+#dashboard-agent-sales-content:hover,
+#customer-account-status-content:hover {
+    opacity: 0.9;
+    transform: translateY(-2px);
+}
+
+#stands-sold-content::after,
+#deposits-installments-content::after,
+#project-comparison-content::after,
+#dashboard-agent-sales-content::after,
+#customer-account-status-content::after {
+    content: "Click to view details";
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background-color: rgba(0, 0, 0, 0.7);
+    color: white;
+    padding: 5px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+
+#stands-sold-content:hover::after,
+#deposits-installments-content:hover::after,
+#project-comparison-content:hover::after,
+#dashboard-agent-sales-content:hover::after,
+#customer-account-status-content:hover::after {
+    opacity: 1;
+}
+
+/* AppBar Pulse Button Styles */
+.appbar-pulse-button {
+    position: relative !important;
+    width: 64px !important;
+    height: 64px !important;
+    min-width: 64px !important;
+    min-height: 64px !important;
+    border-radius: 50% !important;
+    border: none !important;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.5) !important;
+    cursor: pointer !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: all 0.3s ease !important;
+    outline: none !important;
+    padding: 0 !important;
+    animation: glow-pulse 3s ease-in-out infinite !important;
+    color: white !important;
+}
+
+.appbar-pulse-button:hover {
+    transform: scale(1.2) !important;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.8) !important;
+}
+
+.appbar-pulse-button:active {
+    transform: scale(0.85) !important;
+}
+
+.appbar-pulse-button:focus-visible {
+    outline: none !important;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.8) !important;
+}
+
+/* Pulse animation effect - rings emanating from appbar button */
+.appbar-pulse-button::before {
+    content: '' !important;
+    position: absolute !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 50% !important;
+    border: 2px solid rgba(102, 126, 234, 0.6) !important;
+    top: 0 !important;
+    left: 0 !important;
+    animation: pulse-ring 2s infinite !important;
+    pointer-events: none !important;
+}
+
+.appbar-pulse-button::after {
+    content: '' !important;
+    position: absolute !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 50% !important;
+    border: 2px solid rgba(102, 126, 234, 0.3) !important;
+    top: 0 !important;
+    left: 0 !important;
+    animation: pulse-ring 2s infinite !important;
+    animation-delay: 0.7s !important;
+    pointer-events: none !important;
+}
+
+/* Icon styling for appbar button */
+.appbar-pulse-button i {
+    position: relative !important;
+    z-index: 10 !important;
+    font-size: 22px !important;
+    color: white !important;
+}
+
+/* Keyframe animations for pulse effect */
+@keyframes pulse-ring {
+    0% {
+        transform: scale(0.8);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.5);
+        opacity: 0;
+    }
+}
+
+@keyframes glow-pulse {
+    0%, 100% {
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    }
+    50% {
+        box-shadow: 0 4px 25px rgba(102, 126, 234, 0.8);
+    }
+}
+
+/* Pulse Container - just positioning */
+.pulse-container {
+    position: fixed !important;
+    right: 20px !important;
+    bottom: 20px !important;
+    z-index: 1000 !important;
+    width: 100px !important;
+    height: 100px !important;
+}
+
+/* Pulse Circle Button Styles */
+.pulse-circle-button {
+    position: relative !important;
+    width: 100px !important;
+    height: 100px !important;
+    min-width: 100px !important;
+    min-height: 100px !important;
+    border-radius: 50% !important;
+    border: none !important;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4) !important;
+    cursor: pointer !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: all 0.3s ease !important;
+    outline: none !important;
+    padding: 0 !important;
+    background-clip: padding-box !important;
+    animation: glow-pulse 3s ease-in-out infinite !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+}
+
+.pulse-circle-button:hover {
+    transform: scale(1.1) !important;
+    box-shadow: 0 6px 25px rgba(248, 250, 250, 0.7) !important;
+}
+
+.pulse-circle-button:active {
+    transform: scale(0.95) !important;
+}
+
+.pulse-circle-button:focus-visible {
+    outline: none !important;
+    box-shadow: 0 6px 25px rgba(102, 126, 234, 0.7) !important;
+}
+
+/* Pulse animation effect - rings emanating from button */
+.pulse-circle-button::before {
+    content: '' !important;
+    position: absolute !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 50% !important;
+    border: 3px solid rgba(102, 126, 234, 0.6) !important;
+    top: 0 !important;
+    left: 0 !important;
+    animation: pulse-ring 2s infinite !important;
+    pointer-events: none !important;
+}
+
+.pulse-circle-button::after {
+    content: '' !important;
+    position: absolute !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 50% !important;
+    border: 3px solid rgba(102, 126, 234, 0.3) !important;
+    top: 0 !important;
+    left: 0 !important;
+    animation: pulse-ring 2s infinite !important;
+    animation-delay: 0.7s !important;
+    pointer-events: none !important;
+}
+
+/* Icon styling */
+.pulse-circle-button i {
+    position: relative !important;
+    z-index: 10 !important;
+    font-size: 30px !important;
+    color: white !important;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .pulse-container {
+        right: 10px !important;
+        bottom: 10px !important;
+        width: 80px !important;
+        height: 80px !important;
+    }
+    
+    .pulse-circle-button {
+        width: 80px !important;
+        height: 80px !important;
+        min-width: 80px !important;
+        min-height: 80px !important;
+    }
+    
+    .pulse-circle-button i {
+        font-size: 20px !important;
+    }
+}
+
+/* Profile Photo Styles in Appbar */
+.appbar-profile-photo-container {
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    z-index: 10 !important;
+    text-decoration: none !important;
+}
+
+.appbar-profile-photo {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    border-radius: 50% !important;
+    object-fit: cover !important;
+    border: 2px solid #667eea !important;
+    cursor: pointer !important;
+    transition: all 0.3s ease !important;
+    box-shadow: 0 2px 6px rgba(240, 240, 243, 0.947) !important;
+}
+
+.appbar-profile-photo:hover {
+    transform: scale(1.1) !important;
+    box-shadow: 0 4px 12px rgba(237, 241, 241, 0.954) !important;
+}
+
+.appbar-profile-photo:active {
+    transform: scale(0.98) !important;
+}
+
+.appbar-profile-avatar {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    border-radius: 50% !important;
+    background-color: #e9ecef !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 20px !important;
+    color: #e5eeef !important;
+    cursor: pointer !important;
+    border: 2px solid #dee2e6 !important;
+    transition: all 0.3s ease !important;
+}
+
+.appbar-profile-avatar:hover {
+    transform: scale(1.1) !important;
+    background-color: #dee2e6 !important;
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3) !important;
+}
+
+.appbar-profile-avatar:active {
+    transform: scale(0.95) !important;
+}
+
+/* Custom Analysis Tab Styling */
+.nav-tabs .nav-link:not(.active) {
+    color: #000000 !important;
+    font-weight: normal !important;
+}
+
+.nav-tabs .nav-link {
+    color: #000000 !important;
+}
+
+.nav-tabs .nav-link.active {
+    color: #ffffff !important;
+    background-color: #007bff !important;
+    border-color: #007bff !important;
+}
+
+/* Force plotly graphs to use available width and be flexible in height.
+   Plotly inline sizing may set widths; later JS will trigger a resize. */
+.js-plotly-plot {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 240px !important;
+}
+

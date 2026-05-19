@@ -1,0 +1,1087 @@
+import dash_bootstrap_components as dbc
+from dash import html, dcc, Input, Output, callback, ctx, State, dash_table, MATCH, ALL
+from flask import session
+from sqlalchemy import create_engine, text, inspect
+import pandas as pd
+import plotly.graph_objs as go
+import datetime
+import dash
+import io
+import base64
+import json
+
+# Import helper functions
+try:
+    from dashboard_helpers import get_lottie_animation_component
+except ImportError:
+    def get_lottie_animation_component():
+        return dbc.Col(width=0)
+
+# Function to get user-specific database engine
+def get_user_db_engine():
+    if 'db_connection_string' in session and session['db_connection_string']:
+        try:
+            engine = create_engine(session['db_connection_string'])
+            return engine
+        except Exception as e:
+            print(f"Database connection error: {e}")
+            return None
+    return None
+
+# Function to get database tables and columns
+def get_database_schema(engine):
+    """Get all tables and their columns from the database"""
+    if not engine:
+        return {}, []
+
+    try:
+        inspector = inspect(engine)
+        tables = {}
+
+        # Get all table names
+        table_names = inspector.get_table_names()
+
+        for table_name in table_names:
+            try:
+                # Get columns for each table
+                columns = inspector.get_columns(table_name)
+                column_info = []
+
+                for col in columns:
+                    col_info = {
+                        'name': col['name'],
+                        'type': str(col['type']),
+                        'nullable': col.get('nullable', True),
+                        'default': col.get('default'),
+                        'primary_key': False
+                    }
+
+                    # Check if column is primary key
+                    try:
+                        pk_constraint = inspector.get_pk_constraint(table_name)
+                        if pk_constraint and col['name'] in pk_constraint.get('constrained_columns', []):
+                            col_info['primary_key'] = True
+                    except:
+                        pass
+
+                    column_info.append(col_info)
+
+                tables[table_name] = column_info
+
+            except Exception as e:
+                print(f"Error getting columns for table {table_name}: {e}")
+                continue
+
+        return tables, table_names
+
+    except Exception as e:
+        print(f"Error getting database schema: {e}")
+        return {}, []
+
+# Function to execute custom query safely
+def execute_custom_query(engine, query_data):
+    """Execute custom query with proper validation"""
+    if not engine or not query_data:
+        return None, "No database connection or query data provided"
+
+    try:
+        # Build the SQL query from the query_data
+        sql_query = build_sql_query(query_data)
+
+        if not sql_query:
+            return None, "Failed to build SQL query"
+
+        # Execute the query
+        with engine.connect() as conn:
+            result = conn.execute(text(sql_query))
+            # Convert to DataFrame
+            df = pd.DataFrame(result.fetchall(), columns=result.keys())
+
+        return df, None
+
+    except Exception as e:
+        return None, f"Query execution error: {str(e)}"
+
+# Function to build SQL query from query data
+def build_sql_query(query_data):
+    """Build SQL query from the query configuration"""
+    try:
+        selected_tables = query_data.get('tables', [])
+        selected_columns = query_data.get('columns', [])
+        joins = query_data.get('joins', [])
+        conditions = query_data.get('conditions', [])
+        group_by = query_data.get('group_by', [])
+        order_by = query_data.get('order_by', [])
+        limit = query_data.get('limit', None)
+
+        if not selected_tables or not selected_columns:
+            return None
+
+        # Build SELECT clause
+        select_parts = []
+        for col in selected_columns:
+            table_name = col.get('table')
+            column_name = col.get('column')
+            alias = col.get('alias', '')
+
+            if table_name and column_name:
+                col_str = f"{table_name}.{column_name}"
+                if alias:
+                    col_str += f" AS {alias}"
+                select_parts.append(col_str)
+
+        if not select_parts:
+            return None
+
+        select_clause = "SELECT " + ", ".join(select_parts)
+
+        # Build FROM clause
+        from_clause = f"FROM {selected_tables[0]}"
+
+        # Build JOIN clauses
+        join_clauses = []
+        for join in joins:
+            join_type = join.get('type', 'INNER')
+            left_table = join.get('left_table')
+            right_table = join.get('right_table')
+            left_column = join.get('left_column')
+            right_column = join.get('right_column')
+
+            if left_table and right_table and left_column and right_column:
+                join_clause = f"{join_type} JOIN {right_table} ON {left_table}.{left_column} = {right_table}.{right_column}"
+                join_clauses.append(join_clause)
+
+        # Build WHERE clause
+        where_clauses = []
+        for condition in conditions:
+            table_name = condition.get('table')
+            column_name = condition.get('column')
+            operator = condition.get('operator')
+            value = condition.get('value')
+
+            if table_name and column_name and operator and value is not None:
+                # Handle different data types
+                if isinstance(value, str):
+                    # Escape single quotes and wrap in quotes
+                    value = f"'{value.replace(chr(39), chr(39) + chr(39))}'"
+                elif isinstance(value, (int, float)):
+                    value = str(value)
+                else:
+                    value = str(value)
+
+                where_clause = f"{table_name}.{column_name} {operator} {value}"
+                where_clauses.append(where_clause)
+
+        # Combine all clauses
+        sql_parts = [select_clause, from_clause]
+
+        if join_clauses:
+            sql_parts.extend(join_clauses)
+
+        if where_clauses:
+            sql_parts.append("WHERE " + " AND ".join(where_clauses))
+
+        if group_by:
+            group_parts = []
+            for gb in group_by:
+                table_name = gb.get('table')
+                column_name = gb.get('column')
+                if table_name and column_name:
+                    group_parts.append(f"{table_name}.{column_name}")
+            if group_parts:
+                sql_parts.append("GROUP BY " + ", ".join(group_parts))
+
+        if order_by:
+            order_parts = []
+            for ob in order_by:
+                table_name = ob.get('table')
+                column_name = ob.get('column')
+                direction = ob.get('direction', 'ASC')
+                if table_name and column_name:
+                    order_parts.append(f"{table_name}.{column_name} {direction}")
+            if order_parts:
+                sql_parts.append("ORDER BY " + ", ".join(order_parts))
+
+        if limit and isinstance(limit, int) and limit > 0:
+            sql_parts.append(f"LIMIT {limit}")
+
+        return " ".join(sql_parts)
+
+    except Exception as e:
+        print(f"Error building SQL query: {e}")
+        return None
+
+# Function to generate CSV download
+def generate_csv_download(df, filename="custom_analysis.csv"):
+    """Generate CSV download content"""
+    if df is None or df.empty:
+        return None
+
+    # Create CSV content
+    csv_string = df.to_csv(index=False)
+
+    return csv_string
+
+# Function to generate PDF download
+def generate_pdf_download(df, query_info, filename="custom_analysis.pdf"):
+    """Generate PDF download link"""
+    if df is None or df.empty:
+        return None
+
+    try:
+        from reportlab.lib.pagesizes import letter, A4
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.units import inch
+        from reportlab.lib import colors
+
+        # Create PDF buffer
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=A4)
+        styles = getSampleStyleSheet()
+        elements = []
+
+        # Title
+        title = Paragraph("Custom Analysis Report", styles['Title'])
+        elements.append(title)
+        elements.append(Spacer(1, 12))
+
+        # Query info
+        if query_info:
+            info_text = f"Generated on: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}<br/>"
+            if 'tables' in query_info:
+                info_text += f"Tables: {', '.join(query_info['tables'])}<br/>"
+            elements.append(Paragraph(info_text, styles['Normal']))
+            elements.append(Spacer(1, 12))
+
+        # Create table data
+        table_data = [list(df.columns)]  # Header row
+        for _, row in df.iterrows():
+            table_data.append([str(val) for val in row])
+
+        # Create table
+        table = Table(table_data)
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 14),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+            ('GRID', (0, 0), (-1, -1), 1, colors.black)
+        ]))
+
+        elements.append(table)
+
+        # Build PDF
+        doc.build(elements)
+
+        # Get PDF content
+        pdf_content = buffer.getvalue()
+        buffer.close()
+
+        return pdf_content
+
+    except Exception as e:
+        print(f"Error generating PDF: {e}")
+        return None
+
+# Main layout
+layout = html.Div([
+    # Hidden divs for storing state
+    dcc.Store(id='custom-analysis-schema', storage_type='session'),
+    dcc.Store(id='custom-analysis-query-data', storage_type='session'),
+    dcc.Store(id='custom-analysis-results', storage_type='session'),
+
+    dbc.Container([
+        # Header
+        dbc.Row([
+            dbc.Col([
+                html.H2([
+                    html.I(className="fas fa-search me-2"),
+                    "Custom Analysis"
+                ], className="text-primary mb-4"),
+                html.P("Build custom queries by selecting tables, columns, and conditions", className="text-muted")
+            ], width=12)
+        ]),
+
+        # Database Schema Section
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        html.H5([
+                            html.I(className="fas fa-database me-2"),
+                            "Database Schema"
+                        ], className="mb-0")
+                    ]),
+                    dbc.CardBody([
+                        dbc.Button([
+                            html.I(className="fas fa-sync me-2"),
+                            "Load Database Schema"
+                        ], id="load-schema-btn", color="primary", className="mb-3"),
+
+                        html.Div(id="schema-loading", children=[
+                            html.P("Click 'Load Database Schema' to get started", className="text-muted")
+                        ], className="mb-3"),
+
+                        # Tables dropdown
+                        dbc.Row([
+                            dbc.Col([
+                                html.Label("Available Tables:", className="fw-bold"),
+                                dcc.Dropdown(
+                                    id="tables-dropdown",
+                                    multi=True,
+                                    placeholder="Select tables...",
+                                    className="mb-3"
+                                )
+                            ], width=12)
+                        ])
+                    ], style= {"minHeight": "450px"})
+                ], className="mb-4")
+            ], width=12)
+        ]),
+
+        # Query Builder Section
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        html.H5([
+                            html.I(className="fas fa-cogs me-2"),
+                            "Query Builder"
+                        ], className="mb-0")
+                    ]),
+                    dbc.CardBody([
+                        dbc.Tabs([
+                            # Columns Tab
+                            dbc.Tab([
+                                html.Div([
+                                    html.H6("Select Columns", className="mb-3"),
+                                    html.Div(id="columns-selection-container")
+                                ])
+                            ], label="Columns", tab_id="columns-tab"),
+
+                            # Joins Tab
+                            dbc.Tab([
+                                html.Div([
+                                    html.H6("Define Table Joins", className="mb-3"),
+                                    html.Div(id="joins-container"),
+                                    dbc.Button([
+                                        html.I(className="fas fa-plus me-2"),
+                                        "Add Join"
+                                    ], id="add-join-btn", color="success", size="sm", className="mt-3")
+                                ])
+                            ], label="Joins", tab_id="joins-tab"),
+
+                            # Conditions Tab
+                            dbc.Tab([
+                                html.Div([
+                                    html.H6("Add Conditions/Filters", className="mb-3"),
+                                    html.Div(id="conditions-container"),
+                                    dbc.Button([
+                                        html.I(className="fas fa-plus me-2"),
+                                        "Add Condition"
+                                    ], id="add-condition-btn", color="success", size="sm", className="mt-3")
+                                ])
+                            ], label="Conditions", tab_id="conditions-tab"),
+
+                            # Group By & Order By Tab
+                            dbc.Tab([
+                                html.Div([
+                                    html.H6("Group By", className="mb-3"),
+                                    html.Div(id="groupby-container"),
+                                    dbc.Button([
+                                        html.I(className="fas fa-plus me-2"),
+                                        "Add Group By"
+                                    ], id="add-groupby-btn", color="success", size="sm", className="mt-3"),
+
+                                    html.Hr(),
+
+                                    html.H6("Order By", className="mb-3"),
+                                    html.Div(id="orderby-container"),
+                                    dbc.Button([
+                                        html.I(className="fas fa-plus me-2"),
+                                        "Add Order By"
+                                    ], id="add-orderby-btn", color="success", size="sm", className="mt-3"),
+
+                                    html.Hr(),
+
+                                    dbc.Row([
+                                        dbc.Col([
+                                            html.Label("Limit Results:", className="fw-bold"),
+                                            dbc.Input(
+                                                id="query-limit",
+                                                type="number",
+                                                placeholder="Enter limit (optional)",
+                                                min=1,
+                                                className="mb-3"
+                                            )
+                                        ], width=6)
+                                    ])
+                                ])
+                            ], label="Advanced", tab_id="advanced-tab")
+                        ], id="query-builder-tabs", active_tab="columns-tab")
+                    ])
+                ], className="mb-4")
+            ], width=12)
+        ]),
+
+        # Execute Query Section
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardBody([
+                        dbc.Row([
+                            dbc.Col([
+                                dbc.Button([
+                                    html.I(className="fas fa-play me-2"),
+                                    "Execute Query"
+                                ], id="execute-query-btn", color="primary", size="lg", className="me-2"),
+
+                                dbc.Button([
+                                    html.I(className="fas fa-undo me-2"),
+                                    "Reset Query"
+                                ], id="reset-query-btn", color="secondary", size="lg")
+                            ], width="auto"),
+
+                            dbc.Col([
+                                html.Div([
+                                    html.Label("Query Preview:", className="fw-bold mb-2"),
+                                    html.Pre(id="query-preview", className="bg-light p-2 rounded small")
+                                ])
+                            ], width=12)
+                        ])
+                    ])
+                ], className="mb-4")
+            ], width=12)
+        ]),
+
+        # Results Section
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        html.H5([
+                            html.I(className="fas fa-table me-2"),
+                            "Query Results"
+                        ], className="mb-0"),
+                        dbc.Button([
+                            html.I(className="fas fa-download me-2"),
+                            "Download CSV"
+                        ], id="download-csv-btn", color="success", size="sm", className="ms-2"),
+
+                        dbc.Button([
+                            html.I(className="fas fa-file-pdf me-2"),
+                            "Download PDF"
+                        ], id="download-pdf-btn", color="danger", size="sm", className="ms-2")
+                    ]),
+                    dbc.CardBody([
+                        html.Div(id="results-container", children=[
+                            html.P("Execute a query to see results here", className="text-muted text-center")
+                        ])
+                    ])
+                ])
+            ], width=12)
+        ]),
+
+        # Hidden download components
+        dcc.Download(id="csv-download"),
+        dcc.Download(id="pdf-download")
+
+    ], fluid=True, className="p-4")
+])
+
+# Callbacks
+
+# Load database schema
+@callback(
+    [Output('custom-analysis-schema', 'data'),
+     Output('schema-loading', 'children'),
+     Output('tables-dropdown', 'options')],
+    Input('load-schema-btn', 'n_clicks'),
+    prevent_initial_call=True
+)
+def load_database_schema(n_clicks):
+    if not n_clicks:
+        return dash.no_update, dash.no_update, dash.no_update
+
+    engine = get_user_db_engine()
+    if not engine:
+        return {}, "Database connection failed", []
+
+    schema, table_names = get_database_schema(engine)
+
+    if not schema:
+        return {}, "Failed to load database schema", []
+
+    # Create dropdown options
+    table_options = [{'label': table, 'value': table} for table in table_names]
+
+    success_message = dbc.Alert([
+        html.I(className="fas fa-check-circle me-2"),
+        f"Successfully loaded {len(table_names)} tables from database"
+    ], color="success")
+
+    return schema, success_message, table_options
+
+# Update columns selection when tables change
+@callback(
+    Output('columns-selection-container', 'children'),
+    [Input('tables-dropdown', 'value'),
+     Input('custom-analysis-schema', 'data')],
+    prevent_initial_call=True
+)
+def update_columns_selection(selected_tables, schema):
+    if not selected_tables or not schema:
+        return html.P("Select tables first to see available columns", className="text-muted")
+
+    columns_components = []
+
+    for table in selected_tables:
+        if table in schema:
+            table_columns = schema[table]
+
+            # Create column checkboxes for this table
+            column_checkboxes = []
+            for col in table_columns:
+                checkbox_id = f"col-{table}-{col['name']}"
+                column_checkboxes.append(
+                    dbc.Col([
+                        dbc.Checkbox(
+                            id={'type': 'column-checkbox', 'table': table, 'column': col['name']},
+                            label=f"{col['name']} ({col['type']})",
+                            value=False,
+                            className="mb-2"
+                        )
+                    ], width=6, md=4, lg=3)
+                )
+
+            table_card = dbc.Card([
+                dbc.CardHeader([
+                    html.H6(f"Table: {table}", className="mb-0"),
+                    dbc.Button([
+                        html.I(className="fas fa-check-square me-1"),
+                        "Select All"
+                    ], id={'type': 'select-all-table', 'table': table}, color="link", size="sm", className="ms-2")
+                ]),
+                dbc.CardBody([
+                    dbc.Row(column_checkboxes)
+                ])
+            ], className="mb-3")
+
+            columns_components.append(table_card)
+
+    if not columns_components:
+        return html.P("No columns found for selected tables", className="text-muted")
+
+    return columns_components
+
+# Add join functionality
+@callback(
+    [Output('joins-container', 'children'),
+     Output('custom-analysis-query-data', 'data', allow_duplicate=True)],
+    [Input('add-join-btn', 'n_clicks'),
+     Input('tables-dropdown', 'value'),
+     Input('custom-analysis-query-data', 'data')],
+    State('custom-analysis-schema', 'data'),
+    prevent_initial_call=True
+)
+def manage_joins(add_clicks, selected_tables, query_data, schema):
+    if not query_data:
+        query_data = {}
+
+    joins = query_data.get('joins', [])
+
+    ctx_triggered = ctx.triggered_id
+
+    if ctx_triggered == 'add-join-btn' and add_clicks and selected_tables and len(selected_tables) >= 2:
+        # Add new join
+        new_join = {
+            'id': f"join-{len(joins)}",
+            'type': 'INNER',
+            'left_table': selected_tables[0],
+            'right_table': selected_tables[1] if len(selected_tables) > 1 else '',
+            'left_column': '',
+            'right_column': ''
+        }
+        joins.append(new_join)
+
+    # Create join components
+    join_components = []
+    for i, join in enumerate(joins):
+        left_table = join.get('left_table', '')
+        right_table = join.get('right_table', '')
+        left_options = []
+        right_options = []
+
+        if schema:
+            if left_table and left_table in schema:
+                left_options = [{'label': col['name'], 'value': col['name']} for col in schema[left_table]]
+            if right_table and right_table in schema:
+                right_options = [{'label': col['name'], 'value': col['name']} for col in schema[right_table]]
+
+        join_component = dbc.Row([
+            dbc.Col([
+                dbc.Select(
+                    id={'type': 'join-type-select', 'index': i},
+                    options=[
+                        {'label': 'INNER JOIN', 'value': 'INNER'},
+                        {'label': 'LEFT JOIN', 'value': 'LEFT'},
+                        {'label': 'RIGHT JOIN', 'value': 'RIGHT'},
+                        {'label': 'FULL OUTER JOIN', 'value': 'FULL OUTER'}
+                    ],
+                    value=join.get('type', 'INNER'),
+                    className="mb-2"
+                )
+            ], width=3),
+
+            dbc.Col([
+                dbc.Select(
+                    id={'type': 'join-left-table-select', 'index': i},
+                    options=[{'label': t, 'value': t} for t in selected_tables] if selected_tables else [],
+                    value=left_table,
+                    placeholder="Left table",
+                    className="mb-2"
+                )
+            ], width=2),
+
+            dbc.Col([
+                dcc.Dropdown(
+                    id={'type': 'join-left-column-dropdown', 'index': i},
+                    options=left_options,
+                    value=join.get('left_column', ''),
+                    placeholder="Left column",
+                    clearable=True,
+                    searchable=True,
+                    className="mb-2"
+                )
+            ], width=2),
+
+            dbc.Col([
+                html.Div("=", className="text-center mt-2", style={"padding": "0"})
+            ], width=1),
+
+            dbc.Col([
+                dbc.Select(
+                    id={'type': 'join-right-table-select', 'index': i},
+                    options=[{'label': t, 'value': t} for t in selected_tables] if selected_tables else [],
+                    value=right_table,
+                    placeholder="Right table",
+                    className="mb-2"
+                )
+            ], width=2),
+
+            dbc.Col([
+                dcc.Dropdown(
+                    id={'type': 'join-right-column-dropdown', 'index': i},
+                    options=right_options,
+                    value=join.get('right_column', ''),
+                    placeholder="Right column",
+                    clearable=True,
+                    searchable=True,
+                    className="mb-2"
+                )
+            ], width=2),
+
+            dbc.Col([
+                dbc.Button([
+                    html.I(className="fas fa-trash")
+                ], id=f"remove-join-{i}", color="danger", size="sm", className="mb-2")
+            ], width=1)
+        ], className="mb-3 align-items-end")
+
+        join_components.append(join_component)
+
+    query_data['joins'] = joins
+    return join_components, query_data
+
+# Add condition functionality
+@callback(
+    [Output('conditions-container', 'children'),
+     Output('custom-analysis-query-data', 'data', allow_duplicate=True)],
+    [Input('add-condition-btn', 'n_clicks'),
+     Input('tables-dropdown', 'value'),
+     Input('custom-analysis-query-data', 'data')],
+    State('custom-analysis-schema', 'data'),
+    prevent_initial_call=True
+)
+def manage_conditions(add_clicks, selected_tables, query_data, schema):
+    if not query_data:
+        query_data = {}
+
+    conditions = query_data.get('conditions', [])
+
+    ctx_triggered = ctx.triggered_id
+
+    if ctx_triggered == 'add-condition-btn' and add_clicks and selected_tables:
+        # Add new condition
+        new_condition = {
+            'id': f"condition-{len(conditions)}",
+            'table': selected_tables[0],
+            'column': '',
+            'operator': '=',
+            'value': ''
+        }
+        conditions.append(new_condition)
+
+    # Create condition components
+    condition_components = []
+    for i, condition in enumerate(conditions):
+        table_name = condition.get('table', '')
+        column_options = []
+        if schema and table_name and table_name in schema:
+            column_options = [{'label': col['name'], 'value': col['name']} for col in schema[table_name]]
+
+        condition_component = dbc.Row([
+            dbc.Col([
+                dbc.Select(
+                    id={'type': 'condition-table-select', 'index': i},
+                    options=[{'label': t, 'value': t} for t in selected_tables] if selected_tables else [],
+                    value=table_name,
+                    placeholder="Table",
+                    className="mb-2"
+                )
+            ], width=3),
+
+            dbc.Col([
+                dcc.Dropdown(
+                    id={'type': 'condition-column-dropdown', 'index': i},
+                    options=column_options,
+                    value=condition.get('column', ''),
+                    placeholder="Column",
+                    clearable=True,
+                    searchable=True,
+                    className="mb-2"
+                )
+            ], width=3),
+
+            dbc.Col([
+                dbc.Select(
+                    id={'type': 'condition-operator-select', 'index': i},
+                    options=[
+                        {'label': '=', 'value': '='},
+                        {'label': '!=', 'value': '!='},
+                        {'label': '>', 'value': '>'},
+                        {'label': '<', 'value': '<'},
+                        {'label': '>=', 'value': '>='},
+                        {'label': '<=', 'value': '<='},
+                        {'label': 'LIKE', 'value': 'LIKE'},
+                        {'label': 'IN', 'value': 'IN'},
+                        {'label': 'IS NULL', 'value': 'IS NULL'},
+                        {'label': 'IS NOT NULL', 'value': 'IS NOT NULL'}
+                    ],
+                    value=condition.get('operator', '='),
+                    className="mb-2"
+                )
+            ], width=2),
+
+            dbc.Col([
+                dbc.Input(
+                    id={'type': 'condition-value-input', 'index': i},
+                    type="text",
+                    placeholder="Value",
+                    value=condition.get('value', ''),
+                    className="mb-2"
+                )
+            ], width=3),
+
+            dbc.Col([
+                dbc.Button([
+                    html.I(className="fas fa-trash")
+                ], id=f"remove-condition-{i}", color="danger", size="sm", className="mb-2")
+            ], width=1)
+        ], className="mb-3 align-items-end")
+
+        condition_components.append(condition_component)
+
+    query_data['conditions'] = conditions
+    return condition_components, query_data
+
+# Populate join left column dropdown based on selected left table
+@callback(
+    Output({'type': 'join-left-column-dropdown', 'index': MATCH}, 'options'),
+    Input({'type': 'join-left-table-select', 'index': MATCH}, 'value'),
+    State('custom-analysis-schema', 'data'),
+    prevent_initial_call=True
+)
+def populate_join_left_columns(left_table, schema):
+    if not schema or not left_table or left_table not in schema:
+        return []
+    
+    return [{'label': col['name'], 'value': col['name']} for col in schema[left_table]]
+
+# Populate join right column dropdown based on selected right table
+@callback(
+    Output({'type': 'join-right-column-dropdown', 'index': MATCH}, 'options'),
+    Input({'type': 'join-right-table-select', 'index': MATCH}, 'value'),
+    State('custom-analysis-schema', 'data'),
+    prevent_initial_call=True
+)
+def populate_join_right_columns(right_table, schema):
+    if not schema or not right_table or right_table not in schema:
+        return []
+    
+    return [{'label': col['name'], 'value': col['name']} for col in schema[right_table]]
+
+# Populate condition column dropdowns based on selected table
+@callback(
+    Output({'type': 'condition-column-dropdown', 'index': MATCH}, 'options'),
+    Input({'type': 'condition-table-select', 'index': MATCH}, 'value'),
+    State('custom-analysis-schema', 'data'),
+    prevent_initial_call=True
+)
+def populate_condition_columns(table, schema):
+    if not schema or not table or table not in schema:
+        return []
+    
+    return [{'label': col['name'], 'value': col['name']} for col in schema[table]]
+
+# Update join data when join dropdowns change
+@callback(
+    Output('custom-analysis-query-data', 'data', allow_duplicate=True),
+    [Input({'type': 'join-type-select', 'index': ALL}, 'value'),
+     Input({'type': 'join-left-table-select', 'index': ALL}, 'value'),
+     Input({'type': 'join-left-column-dropdown', 'index': ALL}, 'value'),
+     Input({'type': 'join-right-table-select', 'index': ALL}, 'value'),
+     Input({'type': 'join-right-column-dropdown', 'index': ALL}, 'value')],
+    State('custom-analysis-query-data', 'data'),
+    prevent_initial_call=True
+)
+def update_joins_from_ui(join_types, left_tables, left_columns, right_tables, right_columns, query_data):
+    if not query_data:
+        query_data = {}
+    
+    # Rebuild joins list from current form values
+    joins = []
+    for i in range(max(len(join_types) if join_types else 0,
+                       len(left_tables) if left_tables else 0,
+                       len(left_columns) if left_columns else 0,
+                       len(right_tables) if right_tables else 0,
+                       len(right_columns) if right_columns else 0)):
+        join = {
+            'id': f"join-{i}",
+            'type': join_types[i] if join_types and i < len(join_types) else 'INNER',
+            'left_table': left_tables[i] if left_tables and i < len(left_tables) else '',
+            'left_column': left_columns[i] if left_columns and i < len(left_columns) else '',
+            'right_table': right_tables[i] if right_tables and i < len(right_tables) else '',
+            'right_column': right_columns[i] if right_columns and i < len(right_columns) else ''
+        }
+        joins.append(join)
+    
+    query_data['joins'] = joins
+    return query_data
+
+# Update condition data when condition dropdowns change
+@callback(
+    Output('custom-analysis-query-data', 'data', allow_duplicate=True),
+    [Input({'type': 'condition-table-select', 'index': ALL}, 'value'),
+     Input({'type': 'condition-column-dropdown', 'index': ALL}, 'value'),
+     Input({'type': 'condition-operator-select', 'index': ALL}, 'value'),
+     Input({'type': 'condition-value-input', 'index': ALL}, 'value')],
+    State('custom-analysis-query-data', 'data'),
+    prevent_initial_call=True
+)
+def update_conditions_from_ui(tables, columns, operators, values, query_data):
+    if not query_data:
+        query_data = {}
+    
+    # Rebuild conditions list from current form values
+    conditions = []
+    for i in range(max(len(tables) if tables else 0,
+                       len(columns) if columns else 0,
+                       len(operators) if operators else 0,
+                       len(values) if values else 0)):
+        condition = {
+            'id': f"condition-{i}",
+            'table': tables[i] if tables and i < len(tables) else '',
+            'column': columns[i] if columns and i < len(columns) else '',
+            'operator': operators[i] if operators and i < len(operators) else '=',
+            'value': values[i] if values and i < len(values) else ''
+        }
+        conditions.append(condition)
+    
+    query_data['conditions'] = conditions
+    return query_data
+
+# Execute query
+@callback(
+    [Output('custom-analysis-results', 'data'),
+     Output('results-container', 'children'),
+     Output('query-preview', 'children')],
+    Input('execute-query-btn', 'n_clicks'),
+    [State('tables-dropdown', 'value'),
+     State('custom-analysis-schema', 'data'),
+     State({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'value'),
+     State({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'id'),
+     State('custom-analysis-query-data', 'data')],
+    prevent_initial_call=True
+)
+def execute_query(n_clicks, selected_tables, schema, column_values, column_ids, persisted_query_data):
+    if not n_clicks or not selected_tables:
+        return None, html.P("Select tables and columns first", className="text-muted text-center"), ""
+
+    # Build the query data from current selections and persisted join/condition state
+    query_data = build_query_data_from_ui(selected_tables, schema, column_values, column_ids)
+
+    if persisted_query_data:
+        for key in ['joins', 'conditions', 'group_by', 'order_by', 'limit']:
+            if key in persisted_query_data and persisted_query_data[key] is not None:
+                query_data[key] = persisted_query_data[key]
+
+    # Generate SQL preview
+    sql_query = build_sql_query(query_data)
+    sql_preview = sql_query if sql_query else "Invalid query configuration"
+
+    if not sql_query:
+        return None, dbc.Alert("Invalid query configuration", color="danger"), sql_preview
+
+    # Execute query
+    engine = get_user_db_engine()
+    if not engine:
+        return None, dbc.Alert("Database connection failed", color="danger"), sql_preview
+
+    df, error = execute_custom_query(engine, query_data)
+
+    if error:
+        return None, dbc.Alert(f"Query execution failed: {error}", color="danger"), sql_preview
+
+    if df is None or df.empty:
+        return None, dbc.Alert("Query executed successfully but returned no results", color="warning"), sql_preview
+
+    # Create results table
+    results_table = dash_table.DataTable(
+        id='results-table',
+        columns=[{"name": col, "id": col} for col in df.columns],
+        data=df.to_dict('records'),
+        page_size=10,
+        style_table={'overflowX': 'auto'},
+        style_cell={
+            'textAlign': 'left',
+            'padding': '5px',
+            'minWidth': '100px'
+        },
+        style_header={
+            'backgroundColor': 'rgb(230, 230, 230)',
+            'fontWeight': 'bold'
+        }
+    )
+
+    results_info = dbc.Alert([
+        html.I(className="fas fa-check-circle me-2"),
+        f"Query executed successfully! Found {len(df)} rows with {len(df.columns)} columns."
+    ], color="success", className="mb-3")
+
+    return df.to_dict('records'), [results_info, results_table], sql_preview
+
+# Handle select all for tables
+@callback(
+    [Output({'type': 'column-checkbox', 'table': MATCH, 'column': ALL}, 'value')],
+    Input({'type': 'select-all-table', 'table': MATCH}, 'n_clicks'),
+    State({'type': 'column-checkbox', 'table': MATCH, 'column': ALL}, 'id'),
+    prevent_initial_call=True
+)
+def select_all_columns_table(n_clicks, column_ids):
+    if not n_clicks:
+        return dash.no_update
+
+    # Return True for all checkboxes in this table
+    return [True] * len(column_ids)
+
+# Function to build query data from UI state
+def build_query_data_from_ui(tables, schema, column_values=None, column_ids=None):
+    """Build complete query data from current UI state"""
+    query_data = {
+        'tables': tables or [],
+        'columns': [],
+        'joins': [],
+        'conditions': [],
+        'group_by': [],
+        'order_by': [],
+        'limit': None
+    }
+
+    if not tables or not schema:
+        return query_data
+
+    # Collect selected columns - only include columns that are checked
+    if column_values and column_ids:
+        for value, col_id in zip(column_values, column_ids):
+            if value:  # Only include checked columns
+                table = col_id['table']
+                column = col_id['column']
+                query_data['columns'].append({
+                    'table': table,
+                    'column': column,
+                    'alias': ''
+                })
+    else:
+        # Fallback: include all columns if no selection data available
+        for table in tables:
+            if table in schema:
+                table_columns = schema[table]
+                for col in table_columns:
+                    query_data['columns'].append({
+                        'table': table,
+                        'column': col['name'],
+                        'alias': ''
+                    })
+
+    return query_data
+
+# Download CSV
+@callback(
+    Output('csv-download', 'data'),
+    Input('download-csv-btn', 'n_clicks'),
+    State('custom-analysis-results', 'data'),
+    prevent_initial_call=True
+)
+def download_csv(n_clicks, results_data):
+    if not n_clicks or not results_data:
+        return dash.no_update
+
+    df = pd.DataFrame(results_data)
+    csv_content = generate_csv_download(df)
+
+    if csv_content:
+        # For text content, encode to base64
+        csv_base64 = base64.b64encode(csv_content.encode('utf-8')).decode('utf-8')
+        return dict(content=csv_base64, filename="custom_analysis.csv", base64=True, type="text/csv")
+    return dash.no_update
+
+# Download PDF
+@callback(
+    Output('pdf-download', 'data'),
+    Input('download-pdf-btn', 'n_clicks'),
+    [State('custom-analysis-results', 'data'),
+     State('custom-analysis-query-data', 'data')],
+    prevent_initial_call=True
+)
+def download_pdf(n_clicks, results_data, query_data):
+    if not n_clicks or not results_data:
+        return dash.no_update
+
+    df = pd.DataFrame(results_data)
+    pdf_content = generate_pdf_download(df, query_data)
+
+    if pdf_content:
+        # For binary content, encode to base64
+        pdf_base64 = base64.b64encode(pdf_content).decode('utf-8')
+        return dict(content=pdf_base64, filename="custom_analysis.pdf", base64=True, type="application/pdf")
+    return dash.no_update
+
+# Reset query
+@callback(
+    [Output('custom-analysis-query-data', 'data', allow_duplicate=True),
+     Output('results-container', 'children', allow_duplicate=True),
+     Output('query-preview', 'children', allow_duplicate=True),
+     Output('custom-analysis-results', 'data', allow_duplicate=True)],
+    Input('reset-query-btn', 'n_clicks'),
+    prevent_initial_call=True
+)
+def reset_query(n_clicks):
+    if not n_clicks:
+        return dash.no_update, dash.no_update, dash.no_update, dash.no_update
+
+    return {}, html.P("Execute a query to see results here", className="text-muted text-center"), "", None
