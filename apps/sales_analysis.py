@@ -288,7 +288,7 @@ layout = html.Div([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        dcc.Graph(id="project-sales-chart", style={"height": "400px"})
+                        dcc.Graph(id="project-sales-chart", style={"height": "600px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
             ], width=12, lg=12),           
@@ -297,7 +297,7 @@ layout = html.Div([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        dcc.Graph(id="agent-sales-chart", style={"height": "400px"})
+                        dcc.Graph(id="agent-sales-chart", style={"height": "450px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
             ], width=12, lg=12)            
@@ -374,7 +374,7 @@ layout = html.Div([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        dcc.Graph(id="targets-vs-achieved-chart", style={"height": "400px"})
+                        dcc.Graph(id="targets-vs-achieved-chart", style={"height": "600px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
             ], width=12, lg=12)            
@@ -2083,7 +2083,8 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 xaxis_tickangle=-45,
                 hovermode='closest',
                 barmode='group',
-                template='plotly_white'
+                template='plotly_white',
+                height=600
             )
         else:
             project_fig = go.Figure()
@@ -2314,7 +2315,8 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 barmode='group',
                 xaxis_tickangle=-45,
                 template='plotly_white',
-                hovermode='x unified'
+                hovermode='x unified',
+                height=600
             )
         else:
             targets_fig = go.Figure()
@@ -2965,7 +2967,7 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                 hovermode='closest',
                 barmode='group',
                 template='plotly_white',
-                height=400
+                height=500
             )
         else:
             phases_fig.update_layout(title="Select a specific project to view phases breakdown")

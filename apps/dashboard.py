@@ -608,10 +608,10 @@ layout = html.Div([
                     dbc.Card([
                         create_card_header([html.I(className="fas fa-chart-line me-2",style={"fontSize": "12px"}), html.Span(id="chart-title")], "stands-sold"),
                         dbc.CardBody([
-                            html.Div(id="stands-sold-content", style={"minHeight": "150px", "paddingBottom": "10px"})
+                            html.Div(id="stands-sold-content", style={"minHeight": "350px", "paddingBottom": "10px"})
                         ])
-                    ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-                ], width=8, lg=8, className="mb-4"),
+                    ], className="shadow-lg h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
+                ], width=12, lg=8, className="mb-4"),
 
                 # Pie chart with toggle controls
                 dbc.Col([
@@ -621,7 +621,7 @@ layout = html.Div([
                             html.Div(id="deposits-installments-content", style={"minHeight": "350px", "paddingBottom": "10px"})
                         ])
                     ], className="shadow-lg h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-                ], width=8, lg=4, className="mb-4"),
+                ], width=12, lg=4, className="mb-4"),
             ]),
                 
             # Manual Report Status

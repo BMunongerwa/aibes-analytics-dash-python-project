@@ -574,11 +574,12 @@ app.layout = html.Div([
             title="AI Assistant",
             id="appbar-pulse-button",
             style={
-                "width": "64px",
-                "height": "64px",
+                "width": "54px",
+                "height": "54px",
                 "borderRadius": "50%",
                 "border": "none",
-                "background": "linear-gradient(135deg, #128C7E 0%, #075E54 100%)",
+               # "background": "linear-gradient(135deg, #128C7E 0%, #075E54 100%)",
+                "background": "#092F53",
                 "color": "white",
                 "fontSize": "24px",
                 "boxShadow": "0 4px 15px rgba(0,0,0,0.3)",
@@ -601,7 +602,7 @@ app.layout = html.Div([
             "position": "fixed",
             "bottom": "100px",
             "right": "30px",
-            "background-color": "orange",
+            "background-color": "#092F53",
             "color": "white",
             "padding": "10px 15px",
             "borderRadius": "8px",
@@ -1158,3 +1159,4 @@ if __name__ == '__main__':
     
     # Run the app
     app.run(host='0.0.0.0', port=port, debug=False)
+    #app.run(debug=True)

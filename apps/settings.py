@@ -763,6 +763,16 @@ layout = dbc.Row([
                                     min=0
                                 ),
                             ], width=12, md=3, className="mb-3"),
+                            
+                            dbc.Col([
+                                dbc.Label("Stands Target", className="fw-bold"),
+                                dbc.Input(
+                                    type="number",
+                                    id="agent-stands-target",
+                                    placeholder="Enter monthly stands target",
+                                    min=0
+                                ),
+                            ], width=12, md=3, className="mb-3"),
                         ]),
                         
                         dbc.Row([
@@ -774,7 +784,7 @@ layout = dbc.Row([
                                     placeholder="Monthly target / 4",
                                     readonly=True
                                 ),
-                            ], width=12, md=4, className="mb-3"),
+                            ], width=12, md=3, className="mb-3"),
                             
                             dbc.Col([
                                 dbc.Label("Yearly Target (Auto-calculated)", className="fw-bold"),
@@ -784,14 +794,24 @@ layout = dbc.Row([
                                     placeholder="Monthly target * 12",
                                     readonly=True
                                 ),
-                            ], width=12, md=4, className="mb-3"),
+                            ], width=12, md=3, className="mb-3"),
+                            
+                            dbc.Col([
+                                dbc.Label("Weekly Stands Target (Auto-calculated)", className="fw-bold"),
+                                dbc.Input(
+                                    type="number",
+                                    id="agent-weekly-stands-target",
+                                    placeholder="Monthly stands target / 4",
+                                    readonly=True
+                                ),
+                            ], width=12, md=3, className="mb-3"),
                             
                             dbc.Col([
                                 dbc.Button([
                                     html.I(className="fas fa-calculator me-2"),
                                     "Calculate Targets"
                                 ], id="calculate-agent-targets-btn", color="secondary", className="mt-4"),
-                            ], width=12, md=4, className="mb-3"),
+                            ], width=12, md=3, className="mb-3"),
                         ]),
                         
                         dbc.Button([
@@ -1013,6 +1033,7 @@ def init_database_settings(engine):
             project_id INT NOT NULL,
             target_month INT,
             monthly_target DECIMAL(15,2),
+            stands_target INT,
             weekly_target DECIMAL(15,2),
             yearly_target DECIMAL(15,2),
             last_updated DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -1051,6 +1072,18 @@ def init_database_settings(engine):
                 conn.execute(text(targets_table_query))
                 conn.execute(text(project_targets_table_query))
                 conn.execute(text(agent_targets_table_query))
+                # Ensure existing analytic_agent_targets tables include stands_target
+                # Use information_schema to avoid unsupported ALTER syntax on older MySQL versions.
+                column_check_query = text("""
+                    SELECT COUNT(*)
+                    FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'analytic_agent_targets'
+                      AND COLUMN_NAME = 'stands_target'
+                """)
+                result = conn.execute(column_check_query).scalar()
+                if result == 0:
+                    conn.execute(text("ALTER TABLE analytic_agent_targets ADD COLUMN stands_target INT"))
                 conn.execute(text(user_analytics_table_query))
                 trans.commit()
             except Exception as e:
@@ -1280,7 +1313,7 @@ def save_project_target_settings(engine, project_id, target_type, target_year, t
         logger.error(f"Error saving project {target_type} targets: {e}")
         return False, f"Error saving project {target_type} targets: {str(e)}"
 
-def save_agent_target_settings(engine, agent_id, agent_name, project_id, target_month, monthly_target, weekly_target, yearly_target):
+def save_agent_target_settings(engine, agent_id, agent_name, project_id, target_month, monthly_target, stands_target, weekly_target, yearly_target):
     """Save agent-specific target settings to database"""
     try:
         with engine.connect() as conn:
@@ -1306,6 +1339,7 @@ def save_agent_target_settings(engine, agent_id, agent_name, project_id, target_
                     update_query = """
                         UPDATE analytic_agent_targets
                         SET agent_name = :agent_name, monthly_target = :monthly_target,
+                            stands_target = :stands_target,
                             weekly_target = :weekly_target, yearly_target = :yearly_target,
                             last_updated = CURRENT_TIMESTAMP
                         WHERE id = :id
@@ -1313,6 +1347,7 @@ def save_agent_target_settings(engine, agent_id, agent_name, project_id, target_
                     conn.execute(text(update_query), {
                         "agent_name": agent_name,
                         "monthly_target": monthly_target,
+                        "stands_target": stands_target,
                         "weekly_target": weekly_target,
                         "yearly_target": yearly_target,
                         "id": existing_record[0]
@@ -1321,8 +1356,8 @@ def save_agent_target_settings(engine, agent_id, agent_name, project_id, target_
                     # Insert new record
                     insert_query = """
                         INSERT INTO analytic_agent_targets
-                        (agent_id, agent_name, project_id, target_month, monthly_target, weekly_target, yearly_target)
-                        VALUES (:agent_id, :agent_name, :project_id, :target_month, :monthly_target, :weekly_target, :yearly_target)
+                        (agent_id, agent_name, project_id, target_month, monthly_target, stands_target, weekly_target, yearly_target)
+                        VALUES (:agent_id, :agent_name, :project_id, :target_month, :monthly_target, :stands_target, :weekly_target, :yearly_target)
                     """
                     conn.execute(text(insert_query), {
                         "agent_id": agent_id,
@@ -1330,6 +1365,7 @@ def save_agent_target_settings(engine, agent_id, agent_name, project_id, target_
                         "project_id": project_id,
                         "target_month": target_month,
                         "monthly_target": monthly_target,
+                        "stands_target": stands_target,
                         "weekly_target": weekly_target,
                         "yearly_target": yearly_target
                     })
@@ -1579,7 +1615,7 @@ def get_all_agent_targets(engine):
     try:
         query = """
         SELECT at.agent_id, at.agent_name, at.project_id, p.name as project_name,
-               at.target_month, at.monthly_target, at.weekly_target, at.yearly_target, at.last_updated
+               at.target_month, at.monthly_target, at.stands_target, at.weekly_target, at.yearly_target, at.last_updated
         FROM analytic_agent_targets at
         LEFT JOIN Projects p ON at.project_id = p.id
         ORDER BY at.agent_name, at.project_id, at.target_month
@@ -2156,6 +2192,7 @@ def admin_process_role(n, uid, role):
      State('agent-target-project', 'value'),
      State('agent-target-month', 'value'),
      State('agent-monthly-target', 'value'),
+     State('agent-stands-target', 'value'),
      State('agent-weekly-target', 'value'),
      State('agent-yearly-target', 'value'),
      State('delete-target-type', 'data')],
@@ -2169,7 +2206,7 @@ def save_settings(company_clicks, email_clicks, yearly_clicks, monthly_clicks, w
                  week_target_year, week_target_week, week_sales_target, week_stands_target,
                  project_id, project_target_type, project_target_year, project_target_month, project_target_week,
                  project_sales_target, project_stands_target,
-                 agent_id, agent_project_id, agent_target_month, agent_monthly_target, agent_weekly_target, agent_yearly_target, delete_target_type):
+                 agent_id, agent_project_id, agent_target_month, agent_monthly_target, agent_stands_target, agent_weekly_target, agent_yearly_target, delete_target_type):
     """Save either company, email, or target settings based on which button was clicked"""
     ctx = dash.callback_context
     if not ctx.triggered:
@@ -2350,7 +2387,7 @@ def save_settings(company_clicks, email_clicks, yearly_clicks, monthly_clicks, w
         
         success, message = save_agent_target_settings(
             engine, agent_id, agent_name, agent_project_id, agent_target_month,
-            agent_monthly_target, agent_weekly_target, agent_yearly_target
+            agent_monthly_target, agent_stands_target, agent_weekly_target, agent_yearly_target
         )
         
         alert = dbc.Alert([
@@ -3633,21 +3670,37 @@ def check_and_send_scheduled_emails(engine, automation_manager=None):
 
 @callback(
     [Output('agent-weekly-target', 'value'),
-     Output('agent-yearly-target', 'value')],
+     Output('agent-yearly-target', 'value'),
+     Output('agent-weekly-stands-target', 'value')],
     Input('calculate-agent-targets-btn', 'n_clicks'),
     State('agent-monthly-target', 'value'),
+    State('agent-stands-target', 'value'),
     prevent_initial_call=True
 )
-def calculate_agent_targets(n_clicks, monthly_target):
-    """Calculate weekly and yearly targets based on monthly target"""
-    if not n_clicks or not monthly_target:
-        return "", ""
+def calculate_agent_targets(n_clicks, monthly_target, stands_target):
+    """Calculate weekly and yearly sales and weekly stands targets from monthly values"""
+    if not n_clicks:
+        return "", "", ""
     
+    weekly_sales = ""
+    yearly_sales = ""
+    weekly_stands = ""
+
     try:
-        monthly = float(monthly_target)
-        weekly = monthly / 4
-        yearly = monthly * 12
-        return f"{weekly:.2f}", f"{yearly:.2f}"
-    except ValueError:
-        return "", ""
+        if monthly_target is not None and monthly_target != "":
+            monthly = float(monthly_target)
+            weekly_sales = f"{monthly / 4:.2f}"
+            yearly_sales = f"{monthly * 12:.2f}"
+    except (ValueError, TypeError):
+        weekly_sales = ""
+        yearly_sales = ""
+
+    try:
+        if stands_target is not None and stands_target != "":
+            stands_monthly = float(stands_target)
+            weekly_stands = f"{stands_monthly / 4:.2f}"
+    except (ValueError, TypeError):
+        weekly_stands = ""
+
+    return weekly_sales, yearly_sales, weekly_stands
 

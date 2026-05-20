@@ -9,6 +9,7 @@ import dash
 import io
 import base64
 import json
+import os
 
 # Import helper functions
 try:
@@ -27,6 +28,35 @@ def get_user_db_engine():
             print(f"Database connection error: {e}")
             return None
     return None
+
+# Function to get configured company info and logo
+def get_company_info(engine):
+    default_info = {
+        'company_name': 'AIBES Real Estate',
+        'logo_path': None
+    }
+
+    if not engine:
+        return default_info
+
+    try:
+        with engine.connect() as conn:
+            result = conn.execute(text("SELECT company_name, logo_path FROM aibesinsights_company_settings WHERE id = 1"))
+            row = result.mappings().first()
+            if row is not None:
+                company_name = row.get('company_name') if row.get('company_name') and str(row.get('company_name')).strip() else default_info['company_name']
+                logo_path = row.get('logo_path')
+                if logo_path and os.path.exists(logo_path):
+                    return {'company_name': company_name, 'logo_path': logo_path}
+                return {'company_name': company_name, 'logo_path': None}
+    except Exception as e:
+        print(f"Error fetching company info: {e}")
+
+    asset_logo_path = os.path.join(os.path.dirname(__file__), '..', 'assets', 'logo.png')
+    if os.path.exists(asset_logo_path):
+        default_info['logo_path'] = asset_logo_path
+
+    return default_info
 
 # Function to get database tables and columns
 def get_database_schema(engine):
@@ -212,75 +242,175 @@ def build_sql_query(query_data):
         return None
 
 # Function to generate CSV download
+
+def build_totals_row(df):
+    if df is None or df.empty:
+        return None
+
+    numeric_cols = df.select_dtypes(include=['number']).columns
+    totals = {}
+    for idx, col in enumerate(df.columns):
+        if col in numeric_cols:
+            totals[col] = df[col].sum()
+        else:
+            totals[col] = 'TOTAL' if idx == 0 else ''
+
+    return totals
+
+
 def generate_csv_download(df, filename="custom_analysis.csv"):
     """Generate CSV download content"""
     if df is None or df.empty:
         return None
 
-    # Create CSV content
-    csv_string = df.to_csv(index=False)
+    totals_row = build_totals_row(df)
+    if totals_row:
+        df_with_totals = pd.concat([df, pd.DataFrame([totals_row])], ignore_index=True)
+    else:
+        df_with_totals = df
 
+    csv_string = df_with_totals.to_csv(index=False)
     return csv_string
 
 # Function to generate PDF download
-def generate_pdf_download(df, query_info, filename="custom_analysis.pdf"):
-    """Generate PDF download link"""
+def generate_pdf_download(df, query_info, engine=None, filename="custom_analysis.pdf"):
+    """Generate PDF download content"""
     if df is None or df.empty:
         return None
 
     try:
-        from reportlab.lib.pagesizes import letter, A4
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib.units import inch
         from reportlab.lib import colors
 
-        # Create PDF buffer
         buffer = io.BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=A4)
+        doc = SimpleDocTemplate(
+            buffer,
+            pagesize=landscape(A4),
+            leftMargin=0.3 * inch,
+            rightMargin=0.3 * inch,
+            topMargin=0.3 * inch,
+            bottomMargin=0.3 * inch
+        )
+
         styles = getSampleStyleSheet()
+        title_style = styles['Title']
+        title_style.fontSize = 16
+        title_style.leading = 20
+
+        normal_style = styles['Normal']
+        normal_style.fontSize = 8
+        normal_style.leading = 10
+
+        heading_style = styles['Heading3']
+        heading_style.fontSize = 12
+        heading_style.leading = 14
+
         elements = []
+        company_info = get_company_info(engine)
 
-        # Title
-        title = Paragraph("Custom Analysis Report", styles['Title'])
-        elements.append(title)
-        elements.append(Spacer(1, 12))
+        if company_info['logo_path'] and os.path.exists(company_info['logo_path']):
+            try:
+                logo_img = Image(company_info['logo_path'], width=1.5 * inch, height=0.75 * inch)
+                logo_img.hAlign = 'LEFT'
+                elements.append(logo_img)
+                elements.append(Spacer(1, 6))
+            except Exception as e:
+                print(f"Warning: Could not add company logo to PDF: {e}")
 
-        # Query info
+        title_text = None
+        if query_info and isinstance(query_info, dict):
+            title_text = query_info.get('title')
+
+        if title_text and str(title_text).strip():
+            elements.append(Paragraph(str(title_text).strip(), title_style))
+        else:
+            elements.append(Paragraph("Custom Analysis Report", title_style))
+
+        if company_info.get('company_name'):
+            elements.append(Paragraph(company_info['company_name'], heading_style))
+        elements.append(Spacer(1, 10))
+
         if query_info:
-            info_text = f"Generated on: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}<br/>"
-            if 'tables' in query_info:
-                info_text += f"Tables: {', '.join(query_info['tables'])}<br/>"
-            elements.append(Paragraph(info_text, styles['Normal']))
-            elements.append(Spacer(1, 12))
+            info_parts = [f"Generated on: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}<br/>"]
+            if 'tables' in query_info and query_info['tables']:
+                info_parts.append(f"Tables: {', '.join(query_info['tables'])}<br/>")
+            if 'columns' in query_info and query_info['columns']:
+                selected_cols = [col.get('alias') or col.get('column') for col in query_info['columns'] if col]
+                if selected_cols:
+                    info_parts.append(f"Columns: {', '.join(selected_cols)}<br/>")
+            elements.append(Paragraph(''.join(info_parts), normal_style))
+            elements.append(Spacer(1, 8))
 
-        # Create table data
-        table_data = [list(df.columns)]  # Header row
+        table_header_style = ParagraphStyle(
+            name='TableHeader',
+            parent=styles['BodyText'],
+            fontName='Helvetica-Bold',
+            fontSize=9,
+            leading=11,
+            wordWrap='CJK'
+        )
+
+        table_cell_style = ParagraphStyle(
+            name='TableCell',
+            parent=styles['BodyText'],
+            fontName='Helvetica',
+            fontSize=7,
+            leading=9,
+            wordWrap='CJK'
+        )
+
+        table_data = [[Paragraph(str(col), table_header_style) for col in df.columns]]
         for _, row in df.iterrows():
-            table_data.append([str(val) for val in row])
+            table_data.append([Paragraph(str(val), table_cell_style) for val in row])
 
-        # Create table
-        table = Table(table_data)
-        table.setStyle(TableStyle([
+        totals_row = build_totals_row(df)
+        totals_row_index = None
+        if totals_row:
+            table_data.append([Paragraph(str(totals_row.get(col, '')), table_cell_style) for col in df.columns])
+            totals_row_index = len(table_data) - 1
+
+        column_count = len(df.columns) if df.columns is not None else 1
+        column_widths = [doc.width / max(column_count, 1)] * max(column_count, 1)
+        table = Table(table_data, repeatRows=1, colWidths=column_widths, hAlign='LEFT')
+
+        style_commands = [
             ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, 0), 14),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black)
-        ]))
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('FONTSIZE', (0, 1), (-1, -1), 7),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 3),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ('GRID', (0, 0), (-1, -1), 0.25, colors.black),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.whitesmoke)
+        ]
+
+        if totals_row_index is not None:
+            style_commands.extend([
+                ('BACKGROUND', (0, totals_row_index), (-1, totals_row_index), colors.lightgrey),
+                ('FONTNAME', (0, totals_row_index), (-1, totals_row_index), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, totals_row_index), (-1, totals_row_index), 8)
+            ])
+
+        style_commands.extend([
+            ('WORDWRAP', (0, 0), (-1, -1), 'CJK'),
+            ('ROWHEIGHT', (0, 0), (-1, -1), None)
+        ])
+
+        table.setStyle(TableStyle(style_commands))
 
         elements.append(table)
 
-        # Build PDF
         doc.build(elements)
-
-        # Get PDF content
         pdf_content = buffer.getvalue()
         buffer.close()
-
         return pdf_content
 
     except Exception as e:
@@ -302,7 +432,18 @@ layout = html.Div([
                     html.I(className="fas fa-search me-2"),
                     "Custom Analysis"
                 ], className="text-primary mb-4"),
-                html.P("Build custom queries by selecting tables, columns, and conditions", className="text-muted")
+                html.P("Build custom queries by selecting tables, columns, and conditions", className="text-muted"),
+                dbc.Row([
+                    dbc.Col([
+                        html.Label("Custom Report Title", className="fw-bold"),
+                        dbc.Input(
+                            id="custom-report-title",
+                            type="text",
+                            placeholder="Enter a custom report title",
+                            className="mb-3"
+                        )
+                    ], width=12)
+                ])
             ], width=12)
         ]),
 
@@ -1055,18 +1196,23 @@ def download_csv(n_clicks, results_data):
     Output('pdf-download', 'data'),
     Input('download-pdf-btn', 'n_clicks'),
     [State('custom-analysis-results', 'data'),
-     State('custom-analysis-query-data', 'data')],
+     State('custom-analysis-query-data', 'data'),
+     State('custom-report-title', 'value')],
     prevent_initial_call=True
 )
-def download_pdf(n_clicks, results_data, query_data):
+def download_pdf(n_clicks, results_data, query_data, report_title):
     if not n_clicks or not results_data:
         return dash.no_update
 
     df = pd.DataFrame(results_data)
-    pdf_content = generate_pdf_download(df, query_data)
+    engine = get_user_db_engine()
+    if query_data is None:
+        query_data = {}
+    query_data['title'] = report_title if report_title else 'Custom Analysis Report'
+
+    pdf_content = generate_pdf_download(df, query_data, engine=engine)
 
     if pdf_content:
-        # For binary content, encode to base64
         pdf_base64 = base64.b64encode(pdf_content).decode('utf-8')
         return dict(content=pdf_base64, filename="custom_analysis.pdf", base64=True, type="application/pdf")
     return dash.no_update

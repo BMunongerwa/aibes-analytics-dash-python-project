@@ -2162,8 +2162,24 @@ GROUP BY {phase_groupby}, p.name
                     value_pivot['Agent Total ($)'] = value_pivot.sum(axis=1)
                     stands_pivot['Agent Total Stands'] = stands_pivot.sum(axis=1)
 
-                    display_columns = ['Agent Name'] + phase_cols + ['Agent Total ($)', 'Agent Total Stands']
+                    # Add new display columns for targets
+                    display_columns = [
+                        'Agent Name',
+                        *phase_cols,
+                        'Agent\nTotal\n($)',
+                        'Agent\nTotal\nStands',
+                        'Period\nTarget\n',
+                        'Stands\nTarget\n'
+                    ]
                     table_data = [display_columns]
+
+                    # Open a lightweight DB connection to fetch per-agent targets
+                    engine_local = create_engine(self.db_connection_string)
+                    conn_local = engine_local.connect()
+
+                    # Accumulators for target totals
+                    period_target_total = 0.0
+                    stands_target_total = 0
 
                     for agent_name in value_pivot.index:
                         row_vals = [str(agent_name)]
@@ -2173,9 +2189,66 @@ GROUP BY {phase_groupby}, p.name
                             formatted_cell = f"${sales_value:,.2f}\n({int(stands_count)} stands)"
                             row_vals.append(formatted_cell)
 
-                        row_vals.append(f"${value_pivot.at[agent_name, 'Agent Total ($)']:,.2f}")
-                        row_vals.append(str(int(stands_pivot.at[agent_name, 'Agent Total Stands'])))
+                        # Total sales and stands for the agent
+                        total_sales_val = float(value_pivot.at[agent_name, 'Agent Total ($)'])
+                        total_stands_val = int(stands_pivot.at[agent_name, 'Agent Total Stands'])
+
+                        # Fetch the most relevant agent target row (prefer matching month if available)
+                        try:
+                            target_query = text("""
+                                SELECT monthly_target, weekly_target, yearly_target, stands_target, target_month
+                                FROM analytic_agent_targets
+                                WHERE project_id = :project_id AND agent_name = :agent_name
+                                ORDER BY (target_month IS NOT NULL) DESC, target_month DESC
+                                LIMIT 1
+                            """)
+                            target_row = conn_local.execute(target_query, {"project_id": project_id, "agent_name": agent_name}).fetchone()
+                        except Exception:
+                            target_row = None
+
+                        monthly_target = None
+                        weekly_target = None
+                        yearly_target = None
+                        stands_target = None
+                        if target_row:
+                            monthly_target, weekly_target, yearly_target, stands_target, _ = target_row
+
+                        # Choose period-specific target based on requested report_type
+                        if report_type == 'yearly':
+                            period_target = yearly_target
+                        elif report_type == 'weekly':
+                            period_target = weekly_target
+                        else:  # monthly or custom/default -> use monthly_target
+                            period_target = monthly_target
+
+                        # Append totals (without inline targets)
+                        row_vals.append(f"${total_sales_val:,.2f}")
+                        row_vals.append(f"{total_stands_val}")
+
+                        # Also include explicit period target and stands target columns for clarity
+                        if period_target is not None and not pd.isna(period_target):
+                            row_vals.append(f"${float(period_target):,.2f}")
+                            try:
+                                period_target_total += float(period_target)
+                            except Exception:
+                                pass
+                        else:
+                            row_vals.append('-')
+
+                        if stands_target is not None and not pd.isna(stands_target):
+                            row_vals.append(str(int(stands_target)))
+                            try:
+                                stands_target_total += int(stands_target)
+                            except Exception:
+                                pass
+                        else:
+                            row_vals.append('-')
+
                         table_data.append(row_vals)
+
+                    # Close local connection
+                    conn_local.close()
+                    engine_local.dispose()
 
                     # Add totals row for the project
                     total_row = ['TOTAL']
@@ -2183,14 +2256,30 @@ GROUP BY {phase_groupby}, p.name
                         phase_total_sales = value_pivot[phase].sum()
                         phase_total_stands = stands_pivot[phase].sum() if phase in stands_pivot.columns else 0
                         total_row.append(f"${phase_total_sales:,.2f}\n({int(phase_total_stands)} stands)")
-                    total_row.append(f"${value_pivot['Agent Total ($)'].sum():,.2f}")
-                    total_row.append(str(int(stands_pivot['Agent Total Stands'].sum())))
+                    actual_total_sales = float(value_pivot['Agent Total ($)'].sum())
+                    actual_total_stands = int(stands_pivot['Agent Total Stands'].sum())
+
+                    total_row.append(f"${actual_total_sales:,.2f}")
+                    total_row.append(str(actual_total_stands))
+
+                    # Targets totals and variances
+                    if period_target_total and period_target_total > 0:
+                        sales_variance = actual_total_sales - period_target_total
+                        total_row.append(f"${period_target_total:,.2f}\nVariance: ${sales_variance:,.2f}\n")
+                    else:
+                        total_row.append('-')
+
+                    if stands_target_total and stands_target_total > 0:
+                        stands_variance = actual_total_stands - stands_target_total
+                        total_row.append(f"{stands_target_total}\nVariance: {stands_variance:+d}\n")
+                    else:
+                        total_row.append('-')
                     table_data.append(total_row)
 
                     # Build table column widths
                     num_columns = len(display_columns)
                     agent_col_width = 1.5 * inch
-                    other_col_width = max(0.7 * inch, (7.5 * inch - agent_col_width) / (num_columns - 1))
+                    other_col_width = max(0.6 * inch, (7.5 * inch - agent_col_width) / (num_columns - 1))
                     col_widths = [agent_col_width] + [other_col_width] * (num_columns - 1)
 
                     agent_table = Table(table_data, colWidths=col_widths, repeatRows=1)

@@ -1,7 +1,8 @@
 import dash_bootstrap_components as dbc
 from dash import html, dcc, Input, Output, callback, State, dash_table
 from flask import session
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
+import os
 import pandas as pd
 import plotly.graph_objs as go
 from plotly.subplots import make_subplots
@@ -21,6 +22,62 @@ def get_user_db_engine():
             print(f"Database connection error: {e}")
             return None
     return None
+
+
+def get_company_info(engine):
+    default_info = {
+        'company_name': 'AIBES Real Estate',
+        'logo_path': None
+    }
+
+    if not engine:
+        return default_info
+
+    try:
+        from pathlib import Path
+        with engine.connect() as conn:
+            result = conn.execute(text("SELECT company_name, logo_path FROM aibesinsights_company_settings WHERE id = 1"))
+            row = result.mappings().first()
+            if row is not None:
+                company_name = row.get('company_name') if row.get('company_name') and str(row.get('company_name')).strip() else default_info['company_name']
+                logo_path = row.get('logo_path')
+                if logo_path:
+                    logo_file = Path(str(logo_path))
+                    if not logo_file.exists() and not logo_file.is_absolute():
+                        alternate = Path(__file__).resolve().parent.parent / logo_path
+                        if alternate.exists():
+                            logo_file = alternate
+                    if logo_file.exists():
+                        return {'company_name': company_name, 'logo_path': str(logo_file)}
+                return {'company_name': company_name, 'logo_path': None}
+    except Exception as e:
+        print(f"Error fetching company info: {e}")
+
+    asset_logo_path = os.path.join(os.path.dirname(__file__), '..', 'assets', 'logo.png')
+    if os.path.exists(asset_logo_path):
+        default_info['logo_path'] = asset_logo_path
+
+    return default_info
+
+
+def build_logo_html(logo_path, height=60):
+    """Return base64 HTML image tag for the logo if available."""
+    if not logo_path:
+        return ''
+    try:
+        from pathlib import Path
+        logo_file = Path(str(logo_path))
+        if not logo_file.exists() and not logo_file.is_absolute():
+            alternate = Path(__file__).resolve().parent.parent / logo_path
+            if alternate.exists():
+                logo_file = alternate
+        if logo_file.exists():
+            with open(logo_file, 'rb') as f:
+                logo_base64 = base64.b64encode(f.read()).decode('utf-8')
+            return f'<div style="text-align:left; margin-bottom:8px;"><img src="data:image/png;base64,{logo_base64}" style="height:{height}px;"/></div>'
+    except Exception:
+        pass
+    return ''
 
 # Function to download CSV file
 def generate_csv_download(df):
@@ -46,17 +103,9 @@ def generate_pdf_download(df):
         except Exception:
             df_pdf = df.copy()
 
-        # Build basic HTML used by pdfkit if available (embed logo if present)
-        from pathlib import Path
-        logo_html = ''
-        try:
-            logo_path = Path(__file__).parent.parent / 'assets' / 'logo.png'
-            if logo_path.exists():
-                with open(logo_path, 'rb') as f:
-                    logo_base64 = base64.b64encode(f.read()).decode('utf-8')
-                logo_html = f'<div style="text-align:left; margin-bottom:8px;"><img src="data:image/png;base64,{logo_base64}" style="height:60px;"/></div>'
-        except Exception:
-            logo_html = ''
+        engine = get_user_db_engine()
+        company_info = get_company_info(engine)
+        logo_html = build_logo_html(company_info['logo_path'])
 
         html_content = f"""
         <html>
@@ -72,6 +121,7 @@ def generate_pdf_download(df):
         </head>
         <body>
             {logo_html}
+            <div style="font-size:18px; font-weight:bold; margin-bottom:4px;">{company_info['company_name']}</div>
             <h2>Debtors Report</h2>
             <p>Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
             {df_pdf.to_html(index=False)}
@@ -82,18 +132,7 @@ def generate_pdf_download(df):
         # Try pdfkit (wkhtmltopdf) first with landscape orientation and logo if available
         try:
             import pdfkit
-            from pathlib import Path
-            logo_path = Path(__file__).parent.parent / 'assets' / 'logo.png'
-            logo_html = ''
-            try:
-                if logo_path.exists():
-                    with open(logo_path, 'rb') as f:
-                        logo_base64 = base64.b64encode(f.read()).decode('utf-8')
-                    logo_html = f'<div style="text-align:left;"><img src="data:image/png;base64,{logo_base64}" style="height:60px;"/></div>'
-            except Exception:
-                logo_html = ''
-
-            html_with_logo = html_content.replace('<body>', f'<body>{logo_html}')
+            html_with_logo = html_content
 
             options = {
                 'page-size': 'A4',
@@ -126,14 +165,16 @@ def generate_pdf_download(df):
                 heading = ParagraphStyle('heading', parent=styles['Heading2'], fontSize=14)
 
                 # add logo if exists
-                logo_path = Path(__file__).parent.parent / 'assets' / 'logo.png'
+                logo_path = company_info.get('logo_path')
                 try:
-                    if logo_path.exists():
+                    if logo_path:
                         img = Image(str(logo_path), width=80, preserveAspectRatio=True)
                         elements.append(img)
                 except Exception:
                     pass
 
+                elements.append(Paragraph(company_info.get('company_name', ''), ParagraphStyle('company_name', parent=styles['Normal'], fontSize=12, leading=14, fontName='Helvetica-Bold')))
+                elements.append(Spacer(1, 4))
                 elements.append(Paragraph('Debtors Report', heading))
                 elements.append(Paragraph(f'Generated on: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}', normal_small))
                 elements.append(Spacer(1, 8))
@@ -1189,6 +1230,7 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
                 try:
                     ageing_pdf_href = generate_pdf_download(ageing_df)
                 except Exception:
+                    
                     ageing_pdf_href = ""
         except Exception:
             ageing_csv_href = ""
@@ -1266,17 +1308,9 @@ def download_pdf(n_clicks, store_data):
         except Exception:
             df_pdf = df.copy()
 
-        # Embed logo if available
-        from pathlib import Path
-        logo_html = ''
-        try:
-            logo_path = Path(__file__).parent.parent / 'assets' / 'logo.png'
-            if logo_path.exists():
-                with open(logo_path, 'rb') as f:
-                    logo_base64 = base64.b64encode(f.read()).decode('utf-8')
-                logo_html = f'<div style="text-align:left; margin-bottom:8px;"><img src="data:image/png;base64,{logo_base64}" style="height:60px;"/></div>'
-        except Exception:
-            logo_html = ''
+        engine = get_user_db_engine()
+        company_info = get_company_info(engine)
+        logo_html = build_logo_html(company_info['logo_path'])
 
         # Create HTML content for PDF
         html_content = f"""
@@ -1332,9 +1366,9 @@ def download_pdf(n_clicks, store_data):
                 normal_small = ParagraphStyle('normal_small', parent=styles['Normal'], fontSize=8)
                 heading = ParagraphStyle('heading', parent=styles['Heading2'], fontSize=14)
 
-                logo_path = Path(__file__).parent.parent / 'assets' / 'logo.png'
+                logo_path = company_info.get('logo_path')
                 try:
-                    if logo_path.exists():
+                    if logo_path:
                         img = Image(str(logo_path), width=80, preserveAspectRatio=True)
                         elements.append(img)
                 except Exception:
@@ -1440,16 +1474,9 @@ def download_ageing_pdf(n_clicks, ageing_data):
         df = pd.DataFrame(ageing_data)
 
         # Create HTML content for PDF
-        from pathlib import Path
-        logo_html = ''
-        try:
-            logo_path = Path(__file__).parent.parent / 'assets' / 'logo.png'
-            if logo_path.exists():
-                with open(logo_path, 'rb') as f:
-                    logo_base64 = base64.b64encode(f.read()).decode('utf-8')
-                logo_html = f'<div style="text-align:left; margin-bottom:8px;"><img src="data:image/png;base64,{logo_base64}" style="height:60px;"/></div>'
-        except Exception:
-            logo_html = ''
+        engine = get_user_db_engine()
+        company_info = get_company_info(engine)
+        logo_html = build_logo_html(company_info['logo_path'])
 
         html_content = f"""
         <html>
@@ -1467,6 +1494,7 @@ def download_ageing_pdf(n_clicks, ageing_data):
         </head>
         <body>
             {logo_html}
+            <div style="font-size:18px; font-weight:bold; margin-bottom:4px;">{company_info['company_name']}</div>
             <h2>Ageing Analyses</h2>
             <div class="timestamp">Generated on: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</div>
             {df.to_html(index=False, border=0)}
@@ -1503,14 +1531,16 @@ def download_ageing_pdf(n_clicks, ageing_data):
                 normal_small = ParagraphStyle('normal_small', parent=styles['Normal'], fontSize=8)
                 heading = ParagraphStyle('heading', parent=styles['Heading2'], fontSize=14)
 
-                logo_path = Path(__file__).parent.parent / 'assets' / 'logo.png'
+                logo_path = company_info.get('logo_path')
                 try:
-                    if logo_path.exists():
+                    if logo_path:
                         img = Image(str(logo_path), width=80, preserveAspectRatio=True)
                         elements.append(img)
                 except Exception:
                     pass
 
+                elements.append(Paragraph(company_info.get('company_name', ''), ParagraphStyle('company_name', parent=styles['Normal'], fontSize=12, leading=14, fontName='Helvetica-Bold')))
+                elements.append(Spacer(1, 4))
                 elements.append(Paragraph('Ageing Analyses', heading))
                 elements.append(Paragraph(f'Generated on: {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}', normal_small))
                 elements.append(Spacer(1, 8))
