@@ -1974,8 +1974,8 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
                 donut_fig = go.Figure(data=[go.Pie(
                     labels=['Residential', 'Commercial'],
                     values=[residential_count, commercial_count],
-                    hole=0.6,
-                    pull=[0.05, 0.05],
+                    hole=0.7,
+                    pull=[0.05, 0.05], 
                     marker_colors=["#ea0c2d", '#007bff'],
                     textinfo='label+percent',
                     textfont_size=14
@@ -2011,7 +2011,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
                         text=f'Total:<br>{residential_count + commercial_count:,}',
                         x=0.5, y=0.5, font_size=16, showarrow=False
                     )],
-                    showlegend=True
+                    showlegend=True, height=350, margin=dict(l=20, r=20, t=40, b=20),
                 )
             else:
                 donut_fig = go.Figure()
@@ -2019,7 +2019,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
         except Exception as e:
             print(f"Error creating residential/commercial chart: {e}")
             donut_fig = go.Figure()
-            donut_fig.update_layout(title="No Residential/Commercial Data")
+            donut_fig.update_layout(title="No Residential/Commercial Data", height=250)
         
         # Stands Sold vs Target Comparison Chart - Updated with phase grouping
         try:
@@ -2138,6 +2138,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
                         yaxis_title='Number of Stands',
                         template='plotly_white',
                         barmode='group',
+                        height=400,
                         xaxis_tickangle=-45,
                         legend=dict(
                             orientation="h",

@@ -364,7 +364,7 @@ def create_top_appbar():
                     ], id="sidebar-toggle", className="btn btn-sm btn-light border-0 shadow-none me-3", 
                        style={"fontSize": "1.1rem", "backgroundColor": "transparent"}),
                     html.A([
-                        html.Img(src="/assets/aibes.png", height="32px", className="me-2"),
+                        html.Img(src="/assets/aibes.png", height="25px", className="me-2"),
                         html.Span(APP_NAME, className="fs-5 fw-bold", style={"color": "#092f53", "letterSpacing": "0.2px"})
                     ], href="/", className="d-flex align-items-center text-decoration-none")
                 ], className="d-flex align-items-center")
@@ -574,14 +574,14 @@ app.layout = html.Div([
             title="AI Assistant",
             id="appbar-pulse-button",
             style={
-                "width": "54px",
-                "height": "54px",
+                "width": "45px",
+                "height": "45px",
                 "borderRadius": "50%",
                 "border": "none",
                # "background": "linear-gradient(135deg, #128C7E 0%, #075E54 100%)",
                 "background": "#092F53",
                 "color": "white",
-                "fontSize": "24px",
+                "fontSize": "20px",
                 "boxShadow": "0 4px 15px rgba(0,0,0,0.3)",
                 "cursor": "pointer",
                 "display": "flex",
@@ -887,7 +887,7 @@ def update_appbar_components(pathname, n_intervals):
                     dbc.DropdownMenuItem([
                         html.I(className="fas fa-cogs me-2"),
                         "Settings"
-                    ], href="/apps/Settings"),
+                    ], href="/apps/settings"),
                     dbc.DropdownMenuItem(divider=True),                    
                     dbc.DropdownMenuItem([
                         html.I(className="fas fa-sign-out-alt me-2"),
@@ -1158,5 +1158,5 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8050))
     
     # Run the app
-    app.run(host='0.0.0.0', port=port, debug=False)
-    #app.run(debug=True)
+    #app.run(host='0.0.0.0', port=port, debug=False)
+    app.run(debug=True)

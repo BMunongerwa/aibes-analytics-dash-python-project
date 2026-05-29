@@ -2362,11 +2362,11 @@ def create_chatbot_layout():
                 "gap": "12px"
             }),
             html.Div(id="chatbot-thinking-message", style={
-                "minHeight": "28px",
+                "minHeight": "40px",
                 "padding": "0 20px",
-                "fontSize": "14px",
-                "color": "#575757",
-                "fontStyle": "italic"
+                "fontSize": "24px",
+                "color": "#020611",
+                "fontStyle": "bold"
             })
         ], style={"display": "flex", "flex": "1", "flexDirection": "column", "minHeight": "500px"}),
         
@@ -2405,7 +2405,7 @@ def create_chatbot_layout():
         dcc.Store(id='chatbot-viz-data-store', data={}, storage_type='memory'),
         dcc.Store(id='chatbot-user-session-store', data=None, storage_type='session'),
         dcc.Store(id='chatbot-thinking-state-store', data=False, storage_type='session'),
-        dcc.Interval(id='chatbot-thinking-interval', interval=1000, n_intervals=0, disabled=True),
+        dcc.Interval(id='chatbot-thinking-interval', interval=90, n_intervals=0, disabled=True),
         
         # Report Generation Modal
         dbc.Modal([
@@ -2809,7 +2809,7 @@ def update_thinking_message(thinking_state, n_intervals):
     if not thinking_state or n_intervals < 5:
         return ""
     dot_count = ((n_intervals - 5) % 4) + 1
-    return "Thinking" + "." * dot_count
+    return "Thinking" + "....." * dot_count
 
 
 def get_time_of_day_greeting():

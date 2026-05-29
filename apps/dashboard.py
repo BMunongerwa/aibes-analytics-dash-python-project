@@ -394,7 +394,7 @@ layout = html.Div([
                                         ], id="year-filter-container", style={"display": "inline-block"})
                                     ], width=12, lg=3, className="mb-3 mb-lg-0"),
                                 ], className="g-3 align-items-end")
-                            ], style={"minHeight": "100px", "paddingBottom": "2px"})
+                            ], style={"minHeight": "150px", "paddingBottom": "2px"})
                         ], className="shadow-lg mb-5 h-100")
                     ], id="filter-collapse", is_open=False, style={"zIndex": "1000"}),
             #KPI Cards 
@@ -419,7 +419,7 @@ layout = html.Div([
                             className="border shadow-lg h-100 py-2 bg-white",
                             style={"borderRadius": "0px"}
                         )
-                    ], id="total-stand-value-card", n_clicks=0, style={"cursor": "pointer"})
+                    ], id="total-stand-value-card")
                 ], width=12, md=6, lg=3, className="mb-4"),
                 
                 # Stands Sold Card
@@ -441,7 +441,7 @@ layout = html.Div([
                             className="border shadow-lg h-100 py-2 bg-white",
                             style={"borderRadius": "0px"}
                         )
-                    ], id="stands-sold-value-card", n_clicks=0, style={"cursor": "pointer"})
+                    ], id="stands-sold-value-card")
                 ], width=12, md=6, lg=3, className="mb-4"),
                 
                 # Stands Available Card
@@ -463,7 +463,7 @@ layout = html.Div([
                             className="border shadow-lg h-100 py-2 bg-white",
                             style={"borderRadius": "0px"}
                         )
-                    ], id="stands-available-value-card", n_clicks=0, style={"cursor": "pointer"})
+                    ], id="stands-available-value-card")
                 ], width=12, md=6, lg=3, className="mb-4"),
                 
                 # Reserved Stands Card
@@ -485,7 +485,7 @@ layout = html.Div([
                             className="border shadow-lg h-100 py-2 bg-white",
                             style={"borderRadius": "0px"}
                         )
-                    ], id="stands-reserved-value-card", n_clicks=0, style={"cursor": "pointer"})
+                    ], id="stands-reserved-value-card")
                 ], width=12, md=6, lg=3, className="mb-4"),
                 
             ], className="mb-4"),
@@ -665,39 +665,7 @@ layout = html.Div([
         ], className="mt-2", fluid=True, style={"paddingTop": "20px"})  
     ], className="bg-light py-1", id="main-content"),
     
-    # Modals for KPI card analysis
-    dbc.Modal([
-        dbc.ModalHeader(dbc.ModalTitle("Total Stand Value Analysis")),
-        dbc.ModalBody(id="total-stand-value-modal-body"),
-        dbc.ModalFooter(
-            dbc.Button("Close", id="close-total-stand-value-modal", className="ml-auto")
-        ),
-    ], id="total-stand-value-modal", size="lg"),
-    
-    dbc.Modal([
-        dbc.ModalHeader(dbc.ModalTitle("Stands Sold Analysis")),
-        dbc.ModalBody(id="dashboard-stands-sold-modal-body"),
-        dbc.ModalFooter(
-            dbc.Button("Close", id="close-dashboard-stands-sold-modal", className="ml-auto")
-        ),
-    ], id="dashboard-stands-sold-modal", size="lg"),
-    
-    dbc.Modal([
-        dbc.ModalHeader(dbc.ModalTitle("Available Stands Analysis")),
-        dbc.ModalBody(id="dashboard-stands-available-modal-body"),
-        dbc.ModalFooter(
-            dbc.Button("Close", id="close-dashboard-stands-available-modal", className="ml-auto")
-        ),
-    ], id="dashboard-stands-available-modal", size="lg"),
-    
-    dbc.Modal([
-        dbc.ModalHeader(dbc.ModalTitle("Reserved Stands Analysis")),
-        dbc.ModalBody(id="dashboard-stands-reserved-modal-body"),
-        dbc.ModalFooter(
-            dbc.Button("Close", id="close-dashboard-stands-reserved-modal", className="ml-auto")
-        ),
-    ], id="dashboard-stands-reserved-modal", size="lg"),
-    
+    # KPI modals removed: analysis is now shown inline in metric cards
     # Modals for graph analysis (clickable)
     dbc.Modal([
         dbc.ModalHeader(dbc.ModalTitle("Stands Sold Details")),
@@ -952,461 +920,7 @@ def update_daily_collections(filter_data):
         print(f"Error fetching daily collections: {e}")
         return "$0.00", "Error loading data"
 
-# Modal open/close callbacks for KPI cards
-@callback(
-    Output("total-stand-value-modal", "is_open"),
-    [Input("total-stand-value-card", "n_clicks"),
-     Input("close-total-stand-value-modal", "n_clicks")],
-    [State("total-stand-value-modal", "is_open")],
-)
-def toggle_total_stand_value_modal(n1, n2, is_open):
-    if n1 or n2:
-        return not is_open
-    return is_open
-
-@callback(
-    Output("dashboard-stands-sold-modal", "is_open"),
-    [Input("stands-sold-value-card", "n_clicks"),
-     Input("close-dashboard-stands-sold-modal", "n_clicks")],
-    [State("dashboard-stands-sold-modal", "is_open")],
-)
-def toggle_dashboard_stands_sold_modal(n1, n2, is_open):
-    if n1 or n2:
-        return not is_open
-    return is_open
-
-@callback(
-    Output("dashboard-stands-available-modal", "is_open"),
-    [Input("stands-available-value-card", "n_clicks"),
-     Input("close-dashboard-stands-available-modal", "n_clicks")],
-    [State("dashboard-stands-available-modal", "is_open")],
-)
-def toggle_dashboard_stands_available_modal(n1, n2, is_open):
-    if n1 or n2:
-        return not is_open
-    return is_open
-
-@callback(
-    Output("dashboard-stands-reserved-modal", "is_open"),
-    [Input("stands-reserved-value-card", "n_clicks"),
-     Input("close-dashboard-stands-reserved-modal", "n_clicks")],
-    [State("dashboard-stands-reserved-modal", "is_open")],
-)
-def toggle_dashboard_stands_reserved_modal(n1, n2, is_open):
-    if n1 or n2:
-        return not is_open
-    return is_open
-
-# Modal content callbacks for KPI cards with period comparison
-@callback(
-    Output("total-stand-value-modal-body", "children"),
-    [Input("total-stand-value", "n_clicks")],
-    [State("year-input", "value"),
-     State("time-filter-radio", "value")]
-)
-def update_total_stand_value_modal(n_clicks, selected_year, time_filter):
-    if not n_clicks:
-        return ""
-    
-    engine = get_user_db_engine()
-    if not engine:
-        return "Database connection error"
-    
-    try:
-        # Current year data
-        if time_filter == "yearly" or time_filter == "forecast":
-            current_query = f"""
-            SELECT SUM(stand_value) AS total_value, COUNT(*) AS total_stands
-            FROM customer_accounts
-            WHERE YEAR(registration_date) = {selected_year} AND deleted = 0 AND sale_type_id != 3
-            """
-        elif time_filter == "weekly":
-            current_query = f"""
-            SELECT SUM(stand_value) AS total_value, COUNT(*) AS total_stands
-            FROM customer_accounts
-            WHERE registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND deleted = 0 AND sale_type_id != 3
-            """
-        else:  # daily
-            current_query = f"""
-            SELECT SUM(stand_value) AS total_value, COUNT(*) AS total_stands
-            FROM customer_accounts
-            WHERE DATE(registration_date) = CURDATE() AND deleted = 0 AND sale_type_id != 3
-            """
-        
-        current_df = pd.read_sql(current_query, engine)
-        current_value = float(current_df.iloc[0]['total_value']) if not current_df.empty and current_df.iloc[0]['total_value'] else 0
-        current_stands = int(current_df.iloc[0]['total_stands']) if not current_df.empty and current_df.iloc[0]['total_stands'] else 0
-        
-        # Previous year data
-        prev_year = selected_year - 1
-        prev_query = f"""
-        SELECT SUM(stand_value) AS total_value, COUNT(*) AS total_stands
-        FROM customer_accounts
-        WHERE YEAR(registration_date) = {prev_year} AND deleted = 0 AND sale_type_id != 3
-        """
-        
-        prev_df = pd.read_sql(prev_query, engine)
-        prev_value = float(prev_df.iloc[0]['total_value']) if not prev_df.empty and prev_df.iloc[0]['total_value'] else 0
-        prev_stands = int(prev_df.iloc[0]['total_stands']) if not prev_df.empty and prev_df.iloc[0]['total_stands'] else 0
-        
-        # Calculate changes
-        change = current_value - prev_value
-        percentage_change = ((change / prev_value) * 100) if prev_value != 0 else 0
-        
-        content = [
-            html.H5(f"Total Stand Value Analysis for {selected_year}", className="mb-3"),
-            dbc.Row([
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"${current_value:,.2f}", className="text-primary"),
-                            html.P(f"{current_stands:,} stands sold", className="text-muted")
-                        ])
-                    ], className="mb-3")
-                ], width=4),
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"${prev_value:,.2f}", className="text-primary"),
-                            html.P(f"{prev_stands:,} stands sold", className="text-muted")
-                        ])
-                    ], className="mb-3")
-                ], width=4),
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Year-over-Year Change", className="card-title"),
-                            html.H4(f"${change:+,.2f}", className="text-" + ("success" if change >= 0 else "danger")),
-                            html.P(f"{percentage_change:+.1f}%", className="text-" + ("success" if percentage_change >= 0 else "danger"))
-                        ])
-                    ], className="mb-3")
-                ], width=4)
-            ]),
-            html.Hr(),
-            html.H6("Growth Analysis:", className="mt-3"),
-            html.Div([
-                dbc.Progress(
-                    value=max(0, min(100, abs(percentage_change))) if abs(percentage_change) <= 100 else 100,
-                    label=f"{abs(percentage_change):.1f}%" if abs(percentage_change) <= 100 else "100%+",
-                    striped=abs(percentage_change) > 50,
-                    animated=abs(percentage_change) > 50,
-                    color="success" if change >= 0 else "danger"
-                )
-            ], className="mt-2")
-        ]
-        
-        return content
-            
-    except Exception as e:
-        return f"Error generating analysis: {str(e)}"
-    finally:
-        if engine:
-            engine.dispose()
-
-@callback(
-    Output("dashboard-stands-sold-modal-body", "children"),
-    [Input("stands-sold-value", "n_clicks")],
-    [State("year-input", "value"),
-     State("time-filter-radio", "value")]
-)
-def update_dashboard_stands_sold_modal(n_clicks, selected_year, time_filter):
-    if not n_clicks:
-        return ""
-    
-    engine = get_user_db_engine()
-    if not engine:
-        return "Database connection error"
-    
-    try:
-        # Current period data
-        if time_filter == "yearly" or time_filter == "forecast":
-            current_query = f"""
-            SELECT COUNT(*) AS stands_sold
-            FROM customer_accounts
-            WHERE YEAR(registration_date) = {selected_year} AND deleted = 0 AND sale_type_id != 3
-            """
-        elif time_filter == "weekly":
-            current_query = f"""
-            SELECT COUNT(*) AS stands_sold
-            FROM customer_accounts
-            WHERE registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND deleted = 0 AND sale_type_id != 3
-            """
-        else:  # daily
-            current_query = f"""
-            SELECT COUNT(*) AS stands_sold
-            FROM customer_accounts
-            WHERE DATE(registration_date) = CURDATE() AND deleted = 0 AND sale_type_id != 3
-            """
-        
-        current_df = pd.read_sql(current_query, engine)
-        current_sold = int(current_df.iloc[0]['stands_sold']) if not current_df.empty else 0
-        
-        # Previous year data
-        prev_year = selected_year - 1
-        prev_query = f"""
-        SELECT COUNT(*) AS stands_sold
-        FROM customer_accounts
-        WHERE YEAR(registration_date) = {prev_year} AND deleted = 0 AND sale_type_id != 3
-        """
-        
-        prev_df = pd.read_sql(prev_query, engine)
-        prev_sold = int(prev_df.iloc[0]['stands_sold']) if not prev_df.empty else 0
-        
-        # Calculate changes
-        change = current_sold - prev_sold
-        percentage_change = ((change / prev_sold) * 100) if prev_sold != 0 else 0
-        
-        content = [
-            html.H5(f"Stands Sold Analysis for {selected_year}", className="mb-3"),
-            dbc.Row([
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"{current_sold:,}", className="text-primary"),
-                            html.P("Stands sold", className="text-muted")
-                        ])
-                    ], className="mb-3")
-                ], width=6),
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"{prev_sold:,}", className="text-primary"),
-                            html.P("Stands sold", className="text-muted")
-                        ])
-                    ], className="mb-3")
-                ], width=6)
-            ]),
-            html.Hr(),
-            html.H6("Growth Analysis:", className="mt-3"),
-            html.P([
-                "Change: ",
-                html.Span(f"{change:+,.0f}", className="fw-bold " + ("text-success" if change >= 0 else "text-danger")),
-                html.Span(f" ({percentage_change:+.1f}%)", className="ms-1 " + ("text-success" if percentage_change >= 0 else "text-danger"))
-            ]),
-            html.Div([
-                dbc.Progress(
-                    value=max(0, min(100, abs(percentage_change))) if abs(percentage_change) <= 100 else 100,
-                    label=f"{abs(percentage_change):.1f}%" if abs(percentage_change) <= 100 else "100%+",
-                    striped=abs(percentage_change) > 50,
-                    animated=abs(percentage_change) > 50,
-                    color="success" if change >= 0 else "danger"
-                )
-            ], className="mt-2")
-        ]
-        
-        return content
-            
-    except Exception as e:
-        return f"Error generating analysis: {str(e)}"
-    finally:
-        if engine:
-            engine.dispose()
-
-@callback(
-    Output("dashboard-stands-available-modal-body", "children"),
-    [Input("stands-available-value", "n_clicks")],
-    [State("year-input", "value"),
-     State("time-filter-radio", "value")]
-)
-def update_dashboard_stands_available_modal(n_clicks, selected_year, time_filter):
-    if not n_clicks:
-        return ""
-    
-    engine = get_user_db_engine()
-    if not engine:
-        return "Database connection error"
-    
-    try:
-        # Current period data - available stands
-        if time_filter == "yearly" or time_filter == "forecast":
-            current_query = f"""
-            SELECT COUNT(*) AS stands_available
-            FROM Stands
-            WHERE YEAR(registration_date) = {selected_year} AND available = 1 AND to_sale = 1
-            """
-        elif time_filter == "weekly":
-            current_query = f"""
-            SELECT COUNT(*) AS stands_available
-            FROM Stands
-            WHERE registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND available = 1 AND to_sale = 1
-            """
-        else:  # daily
-            current_query = f"""
-            SELECT COUNT(*) AS stands_available
-            FROM Stands
-            WHERE DATE(registration_date) = CURDATE() AND available = 1 AND to_sale = 1
-            """
-        
-        current_df = pd.read_sql(current_query, engine)
-        current_available = int(current_df.iloc[0]['stands_available']) if not current_df.empty else 0
-        
-        # Previous year data
-        prev_year = selected_year - 1
-        prev_query = f"""
-        SELECT COUNT(*) AS stands_available
-        FROM Stands
-        WHERE YEAR(registration_date) = {prev_year} AND available = 1 AND to_sale = 1
-        """
-        
-        prev_df = pd.read_sql(prev_query, engine)
-        prev_available = int(prev_df.iloc[0]['stands_available']) if not prev_df.empty else 0
-        
-        # Calculate changes
-        change = current_available - prev_available
-        percentage_change = ((change / prev_available) * 100) if prev_available != 0 else 0
-        
-        content = [
-            html.H5(f"Available Stands Analysis for {selected_year}", className="mb-3"),
-            dbc.Row([
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"{current_available:,}", className="text-primary"),
-                            html.P("Stands available", className="text-muted")
-                        ])
-                    ], className="mb-3")
-                ], width=6),
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"{prev_available:,}", className="text-primary"),
-                            html.P("Stands available", className="text-muted")
-                        ])
-                    ], className="mb-3")
-                ], width=6)
-            ]),
-            html.Hr(),
-            html.H6("Growth Analysis:", className="mt-3"),
-            html.P([
-                "Change: ",
-                html.Span(f"{change:+,.0f}", className="fw-bold " + ("text-success" if change >= 0 else "text-danger")),
-                html.Span(f" ({percentage_change:+.1f}%)", className="ms-1 " + ("text-success" if percentage_change >= 0 else "text-danger"))
-            ]),
-            html.Div([
-                dbc.Progress(
-                    value=max(0, min(100, abs(percentage_change))) if abs(percentage_change) <= 100 else 100,
-                    label=f"{abs(percentage_change):.1f}%" if abs(percentage_change) <= 100 else "100%+",
-                    striped=abs(percentage_change) > 50,
-                    animated=abs(percentage_change) > 50,
-                    color="success" if change >= 0 else "danger"
-                )
-            ], className="mt-2")
-        ]
-        
-        return content
-            
-    except Exception as e:
-        return f"Error generating analysis: {str(e)}"
-    finally:
-        if engine:
-            engine.dispose()
-
-@callback(
-    Output("dashboard-stands-reserved-modal-body", "children"),
-    [Input("stands-reserved-value", "n_clicks")],
-    [State("year-input", "value"),
-     State("time-filter-radio", "value")]
-)
-def update_dashboard_stands_reserved_modal(n_clicks, selected_year, time_filter):
-    if not n_clicks:
-        return ""
-    
-    engine = get_user_db_engine()
-    if not engine:
-        return "Database connection error"
-    
-    try:
-        # Current period data - reserved stands
-        if time_filter == "yearly" or time_filter == "forecast":
-            current_query = f"""
-            SELECT COUNT(*) AS stands_reserved
-            FROM Stands
-            WHERE YEAR(registration_date) = {selected_year} AND available = 1 AND to_sale = 0
-            """
-        elif time_filter == "weekly":
-            current_query = f"""
-            SELECT COUNT(*) AS stands_reserved
-            FROM Stands
-            WHERE registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND available = 1 AND to_sale = 0
-            """
-        else:  # daily
-            current_query = f"""
-            SELECT COUNT(*) AS stands_reserved
-            FROM Stands
-            WHERE DATE(registration_date) = CURDATE() AND available = 1 AND to_sale = 0
-            """
-        
-        current_df = pd.read_sql(current_query, engine)
-        current_reserved = int(current_df.iloc[0]['stands_reserved']) if not current_df.empty else 0
-        
-        # Previous year data
-        prev_year = selected_year - 1
-        prev_query = f"""
-        SELECT COUNT(*) AS stands_reserved
-        FROM Stands
-        WHERE YEAR(registration_date) = {prev_year} AND available = 1 AND to_sale = 0
-        """
-        
-        prev_df = pd.read_sql(prev_query, engine)
-        prev_reserved = int(prev_df.iloc[0]['stands_reserved']) if not prev_df.empty else 0
-        
-        # Calculate changes
-        change = current_reserved - prev_reserved
-        percentage_change = ((change / prev_reserved) * 100) if prev_reserved != 0 else 0
-        
-        content = [
-            html.H5(f"Reserved Stands Analysis for {selected_year}", className="mb-3"),
-            dbc.Row([
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"{current_reserved:,}", className="text-primary"),
-                            html.P("Stands reserved", className="text-muted")
-                        ])
-                    ], className="mb-3")
-                ], width=6),
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"{prev_reserved:,}", className="text-primary"),
-                            html.P("Stands reserved", className="text-muted")
-                        ])
-                    ], className="mb-3")
-                ], width=6)
-            ]),
-            html.Hr(),
-            html.H6("Growth Analysis:", className="mt-3"),
-            html.P([
-                "Change: ",
-                html.Span(f"{change:+,.0f}", className="fw-bold " + ("text-success" if change >= 0 else "text-danger")),
-                html.Span(f" ({percentage_change:+.1f}%)", className="ms-1 " + ("text-success" if percentage_change >= 0 else "text-danger"))
-            ]),
-            html.Div([
-                dbc.Progress(
-                    value=max(0, min(100, abs(percentage_change))) if abs(percentage_change) <= 100 else 100,
-                    label=f"{abs(percentage_change):.1f}%" if abs(percentage_change) <= 100 else "100%+",
-                    striped=abs(percentage_change) > 50,
-                    animated=abs(percentage_change) > 50,
-                    color="success" if change >= 0 else "danger"
-                )
-            ], className="mt-2")
-        ]
-        
-        return content
-            
-    except Exception as e:
-        return f"Error generating analysis: {str(e)}"
-    finally:
-        if engine:
-            engine.dispose()
+# KPI modal callbacks removed — KPI cards display inline collections and period information now
 
 # Modal toggle callbacks for clickable graphs
 @callback(
@@ -3966,6 +3480,13 @@ def update_dashboard_metrics(time_filter, selected_year):
             print(f"Installment query error: {e}")
             current_installment = 0
 
+        # Total collections for current period (deposit + installment)
+        try:
+            current_collections = (float(current_deposit) if current_deposit else 0) + (float(current_installment) if current_installment else 0)
+        except:
+            current_collections = 0
+        formatted_collections = f"${current_collections:,.2f}" if current_collections else "$0"
+
         # Previous period metrics for comparison
         # Previous Stand Value
         try:
@@ -4082,10 +3603,12 @@ def update_dashboard_metrics(time_filter, selected_year):
         stands_sold_yoy = create_simple_yoy_indicator(stands_sold_change, stands_sold_prev, current_stands_sold, comparison_text)
         stands_available_yoy = create_simple_yoy_indicator(stands_available_change, stands_available_prev, current_stands_available, comparison_text)
         stands_reserved_yoy = create_simple_yoy_indicator(stands_reserved_change, stands_reserved_prev, current_stands_reserved, comparison_text)
-        
-        return [formatted_stand_value, formatted_stands_sold, formatted_stands_available, 
-            formatted_stands_reserved, 
-            period_text, period_text, period_text, period_text,
+        # Compose period label with collections amount for display on the Total Stand Value card
+        period_and_collections = f"{period_text} • Collections: {formatted_collections}"
+
+        return [formatted_stand_value, formatted_stands_sold, formatted_stands_available,
+            formatted_stands_reserved,
+            period_and_collections, period_text, period_text, period_text,
             stand_value_yoy, stands_sold_yoy, stands_available_yoy, stands_reserved_yoy,
             report_data_json, stats]
         

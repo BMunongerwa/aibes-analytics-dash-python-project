@@ -1067,6 +1067,7 @@ GROUP BY {phase_groupby}, p.name
                 'customer': 'CUSTOMER ACCOUNT REPORT',
                 'agent': 'AGENT PERFORMANCE REPORT',
                 'cancellations': 'CANCELLATIONS REPORT',
+                    'collections': 'COLLECTIONS REPORT',
                 'timeline': 'TIMELINE-BASED REPORT',
                 'combined': 'SALES AND LAND-BANK REPORT'
             }
@@ -4302,6 +4303,203 @@ GROUP BY {phase_groupby}, p.name
         except Exception as e:
             print(f"Error generating debtors report: {e}")
             return None, f"Failed to generate debtors report: {str(e)}"
+
+    def generate_collections_report(self, start_date, end_date, report_type="custom", phase_grouping="class_category"):
+        """Generate Collections Report: summary, project breakdown (deposits/installments/stands/values/amount due), and collections by agent"""
+        try:
+            # Ensure dates
+            if not self.db_connection_string:
+                return None, "No database connection"
+
+            # Get base custom data for summary
+            data = self.get_custom_data(start_date, end_date, report_type, phase_grouping)
+            if not data:
+                return None, "No data available for the selected period"
+
+            # Format dates
+            start_str = start_date.strftime('%Y-%m-%d')
+            end_str = end_date.strftime('%Y-%m-%d')
+
+            engine = create_engine(self.db_connection_string)
+
+            # Project level breakdown: deposits, installments, stands sold, total value
+            project_query = f"""
+            SELECT
+                p.id AS project_id,
+                p.name AS project_name,
+                COALESCE(SUM(CASE WHEN cai.description = 'Deposit' THEN cai.amount ELSE 0 END), 0) AS total_deposit,
+                COALESCE(SUM(CASE WHEN cai.description = 'Instalment' THEN cai.amount ELSE 0 END), 0) AS total_installment,
+                COUNT(DISTINCT ca.id) AS stands_sold,
+                COALESCE(SUM(ca.stand_value), 0) AS total_stands_value
+            FROM customer_accounts ca
+            INNER JOIN Projects p ON ca.project_id = p.id
+            LEFT JOIN customer_account_invoices cai ON cai.customer_account_id = ca.id AND cai.deleted = 0
+            WHERE DATE(ca.registration_date) BETWEEN '{start_str}' AND '{end_str}'
+                AND ca.deleted = 0
+                AND ca.sale_type_id != 3
+            GROUP BY p.id, p.name
+            ORDER BY (total_deposit + total_installment) DESC
+            """
+
+            project_df = pd.read_sql(project_query, engine)
+
+            # Compute amount due per project
+            if not project_df.empty:
+                project_df['total_collections'] = project_df['total_deposit'].fillna(0) + project_df['total_installment'].fillna(0)
+                project_df['amount_due'] = project_df['total_stands_value'].fillna(0) - project_df['total_collections']
+            else:
+                project_df = pd.DataFrame(columns=['project_id','project_name','total_deposit','total_installment','stands_sold','total_stands_value','total_collections','amount_due'])
+
+            # Agent level collections breakdown
+            agent_query = f"""
+            SELECT
+                COALESCE(ca.agent_name, 'Unassigned') AS agent_name,
+                COALESCE(SUM(CASE WHEN cai.description = 'Deposit' THEN cai.amount ELSE 0 END), 0) AS total_deposit,
+                COALESCE(SUM(CASE WHEN cai.description = 'Instalment' THEN cai.amount ELSE 0 END), 0) AS total_installment,
+                COUNT(DISTINCT ca.id) AS stands_sold,
+                COALESCE(SUM(ca.stand_value), 0) AS total_stands_value
+            FROM customer_accounts ca
+            LEFT JOIN customer_account_invoices cai ON cai.customer_account_id = ca.id AND cai.deleted = 0
+            WHERE DATE(ca.registration_date) BETWEEN '{start_str}' AND '{end_str}'
+                AND ca.deleted = 0
+                AND ca.sale_type_id != 3
+            GROUP BY ca.agent_name
+            ORDER BY (total_deposit + total_installment) DESC
+            """
+
+            agent_df = pd.read_sql(agent_query, engine)
+            if not agent_df.empty:
+                agent_df['total_collections'] = agent_df['total_deposit'].fillna(0) + agent_df['total_installment'].fillna(0)
+                agent_df['amount_due'] = agent_df['total_stands_value'].fillna(0) - agent_df['total_collections']
+            else:
+                agent_df = pd.DataFrame(columns=['agent_name','total_deposit','total_installment','stands_sold','total_stands_value','total_collections','amount_due'])
+
+            # Summary numbers
+            summary = data.get('summary', {})
+            total_deposit = float(summary.get('total_deposit', 0) or 0)
+            total_installment = float(summary.get('total_installment', 0) or 0)
+            total_collections = total_deposit + total_installment
+            total_sales_done = float(summary.get('total_stand_value', 0) or 0)
+            total_amount_due = total_sales_done - total_collections
+
+            # Build PDF
+            company_info = self.get_company_info()
+            filename = f"collections_report_{self.user_id}_{start_date.strftime('%Y%m%d')}_{end_date.strftime('%Y%m%d')}_{report_type}.pdf"
+            filepath = os.path.join(self.reports_dir, filename)
+            doc = SimpleDocTemplate(filepath, pagesize=A4)
+            styles = getSampleStyleSheet()
+            story = []
+
+            # Cover
+            story.extend(self.create_cover_page(company_info, report_type, start_date, end_date, 'collections'))
+
+            # Summary section
+            story.append(Paragraph(company_info['company_name'], styles['Heading1']))
+            story.append(Paragraph("Collections Report", styles['Heading2']))
+            story.append(Spacer(1, 12))
+
+            summary_table = [
+                ['Metric', 'Amount'],
+                ['Total Collections', f"${total_collections:,.2f}" ],
+                ['Total Sales (Stand Value)', f"${total_sales_done:,.2f}" ],
+                ['Total Amount Due', f"${total_amount_due:,.2f}" ]
+            ]
+            t = Table(summary_table, hAlign='LEFT')
+            t.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#0D70E1')),
+                ('TEXTCOLOR', (0,0), (-1,0), colors.white),
+                ('FONTNAME', (0,0), (-1,0), 'Helvetica-Bold'),
+                ('BOTTOMPADDING', (0,0), (-1,0), 8),
+                ('GRID', (0,0), (-1,-1), 0.25, colors.grey)
+            ]))
+            story.append(t)
+            story.append(Spacer(1, 12))
+
+            # Per-project breakdown (wrapped cells, small font, fixed column widths)
+            story.append(Paragraph("Collections by Project", styles['Heading3']))
+            from reportlab.lib.styles import ParagraphStyle
+            cell_style = ParagraphStyle('TableCell', fontSize=8, leading=10)
+            header_style = ParagraphStyle('TableHeader', fontSize=9, leading=11)
+
+            # Column widths (sum approx within A4 usable width)
+            col_widths = [110, 60, 60, 60, 40, 70, 50]
+
+            # Build header row with Paragraphs
+            header = [Paragraph('<b>Project</b>', header_style), Paragraph('<b>Deposits</b>', header_style), Paragraph('<b>Installments</b>', header_style), Paragraph('<b>Collections</b>', header_style), Paragraph('<b>Stands Sold</b>', header_style), Paragraph('<b>Stands Value</b>', header_style), Paragraph('<b>Amount Due</b>', header_style)]
+
+            proj_table_data = [header]
+            for _, r in project_df.iterrows():
+                proj_table_data.append([
+                    Paragraph(str(r.get('project_name', '')), cell_style),
+                    Paragraph(f"${float(r.get('total_deposit',0)):,.2f}", cell_style),
+                    Paragraph(f"${float(r.get('total_installment',0)):,.2f}", cell_style),
+                    Paragraph(f"${float(r.get('total_collections',0)):,.2f}", cell_style),
+                    Paragraph(f"{int(r.get('stands_sold',0))}", cell_style),
+                    Paragraph(f"${float(r.get('total_stands_value',0)):,.2f}", cell_style),
+                    Paragraph(f"${float(r.get('amount_due',0)):,.2f}", cell_style)
+                ])
+
+            proj_table = Table(proj_table_data, colWidths=col_widths, hAlign='LEFT', repeatRows=1)
+            proj_table.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#073c5d')),
+                ('TEXTCOLOR', (0,0), (-1,0), colors.white),
+                ('FONTNAME', (0,0), (-1,0), 'Helvetica-Bold'),
+                ('VALIGN', (0,0), (-1,-1), 'TOP'),
+                ('ALIGN', (1,1), (-1,-1), 'RIGHT'),
+                ('FONTSIZE', (0,0), (-1,-1), 8),
+                ('LEFTPADDING', (0,0), (-1,-1), 6),
+                ('RIGHTPADDING', (0,0), (-1,-1), 6),
+                ('TOPPADDING', (0,0), (-1,-1), 4),
+                ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+                ('GRID', (0,0), (-1,-1), 0.25, colors.grey)
+            ]))
+            story.append(proj_table)
+            story.append(PageBreak())
+
+            # Agent collections
+            story.append(Paragraph("Collections by Agent", styles['Heading3']))
+            # Agent table using same styles and widths
+            agent_table_data = [ [Paragraph('<b>Agent</b>', header_style), Paragraph('<b>Deposits</b>', header_style), Paragraph('<b>Installments</b>', header_style), Paragraph('<b>Collections</b>', header_style), Paragraph('<b>Stands Sold</b>', header_style), Paragraph('<b>Stands Value</b>', header_style), Paragraph('<b>Amount Due</b>', header_style)] ]
+            for _, r in agent_df.iterrows():
+                agent_table_data.append([
+                    Paragraph(str(r.get('agent_name','')), cell_style),
+                    Paragraph(f"${float(r.get('total_deposit',0)):,.2f}", cell_style),
+                    Paragraph(f"${float(r.get('total_installment',0)):,.2f}", cell_style),
+                    Paragraph(f"${float(r.get('total_collections',0)):,.2f}", cell_style),
+                    Paragraph(f"{int(r.get('stands_sold',0))}", cell_style),
+                    Paragraph(f"${float(r.get('total_stands_value',0)):,.2f}", cell_style),
+                    Paragraph(f"${float(r.get('amount_due',0)):,.2f}", cell_style)
+                ])
+
+            ag_table = Table(agent_table_data, colWidths=col_widths, hAlign='LEFT', repeatRows=1)
+            ag_table.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#073c5d')),
+                ('TEXTCOLOR', (0,0), (-1,0), colors.white),
+                ('FONTNAME', (0,0), (-1,0), 'Helvetica-Bold'),
+                ('VALIGN', (0,0), (-1,-1), 'TOP'),
+                ('ALIGN', (1,1), (-1,-1), 'RIGHT'),
+                ('FONTSIZE', (0,0), (-1,-1), 8),
+                ('LEFTPADDING', (0,0), (-1,-1), 6),
+                ('RIGHTPADDING', (0,0), (-1,-1), 6),
+                ('TOPPADDING', (0,0), (-1,-1), 4),
+                ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+                ('GRID', (0,0), (-1,-1), 0.25, colors.grey)
+            ]))
+            story.append(ag_table)
+
+            try:
+                doc.build(story)
+            except Exception as e:
+                engine.dispose()
+                return None, f"Failed to build collections PDF: {e}"
+
+            # Save metadata (best effort)
+            self.store_report_and_metadata(filepath, filename, start_date, end_date, report_type, {'total_collections': total_collections}, 'collections')
+
+            engine.dispose()
+            return filepath, None
+        except Exception as e:
+            return None, f"Error generating collections report: {e}"
     
     def generate_pdf_report(self, start_date, end_date, report_type="custom", report_category=None, phase_grouping="class_category"):
         """Generate PDF report based on category - returns filepath or None"""
@@ -4312,6 +4510,8 @@ GROUP BY {phase_groupby}, p.name
             
             if report_category == 'sales':
                 filepath, error = self.generate_sales_report(start_date, end_date, report_type, phase_grouping)
+            elif report_category == 'collections':
+                filepath, error = self.generate_collections_report(start_date, end_date, report_type, phase_grouping)
             elif report_category == 'stands':
                 filepath, error = self.generate_stands_report(start_date, end_date, report_type, phase_grouping)
             elif report_category == 'customer':

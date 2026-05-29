@@ -423,6 +423,7 @@ layout = html.Div([
     dcc.Store(id='custom-analysis-schema', storage_type='session'),
     dcc.Store(id='custom-analysis-query-data', storage_type='session'),
     dcc.Store(id='custom-analysis-results', storage_type='session'),
+    dcc.Store(id='custom-analysis-column-order', storage_type='session'),
 
     dbc.Container([
         # Header
@@ -476,7 +477,8 @@ layout = html.Div([
                                     multi=True,
                                     placeholder="Select tables...",
                                     className="mb-3"
-                                )
+                                ),
+                                html.Div(id="columns-order-container", className="mb-3")
                             ], width=12)
                         ])
                     ], style= {"minHeight": "450px"})
@@ -688,13 +690,21 @@ def update_columns_selection(selected_tables, schema):
             column_checkboxes = []
             for col in table_columns:
                 checkbox_id = f"col-{table}-{col['name']}"
+                # Include a small alias input so users can rename columns
                 column_checkboxes.append(
                     dbc.Col([
                         dbc.Checkbox(
                             id={'type': 'column-checkbox', 'table': table, 'column': col['name']},
                             label=f"{col['name']} ({col['type']})",
                             value=False,
-                            className="mb-2"
+                            className="mb-1"
+                        ),
+                        dbc.Input(
+                            id={'type': 'column-alias-input', 'table': table, 'column': col['name']},
+                            placeholder='Alias (optional)',
+                            type='text',
+                            value='',
+                            className='form-control-sm'
                         )
                     ], width=6, md=4, lg=3)
                 )
@@ -718,6 +728,131 @@ def update_columns_selection(selected_tables, schema):
         return html.P("No columns found for selected tables", className="text-muted")
 
     return columns_components
+
+# Sync selected column order store when tables or selected columns change
+@callback(
+    Output('custom-analysis-column-order', 'data', allow_duplicate=True),
+    [Input('tables-dropdown', 'value'),
+     Input({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'value')],
+    [State({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'id'),
+     State('custom-analysis-column-order', 'data')],
+    prevent_initial_call=True
+)
+def sync_column_order_store(selected_tables, checkbox_values, checkbox_ids, current_order):
+    if not selected_tables or not checkbox_values or not checkbox_ids:
+        return []
+
+    selected_columns = []
+    for checked, col_id in zip(checkbox_values, checkbox_ids):
+        if checked:
+            selected_columns.append({'table': col_id['table'], 'column': col_id['column']})
+
+    ordered_columns = []
+    if isinstance(current_order, list):
+        for item in current_order:
+            if item in selected_columns and item not in ordered_columns:
+                ordered_columns.append(item)
+
+    for item in selected_columns:
+        if item not in ordered_columns:
+            ordered_columns.append(item)
+
+    return ordered_columns
+
+# Render the column order control UI
+@callback(
+    Output('columns-order-container', 'children'),
+    [Input('tables-dropdown', 'value'),
+     Input({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'value'),
+     Input('custom-analysis-column-order', 'data')],
+    State({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'id'),
+    prevent_initial_call=True
+)
+def render_columns_order_controls(selected_tables, checkbox_values, column_order, checkbox_ids):
+    if not selected_tables or not checkbox_values or not checkbox_ids:
+        return html.P("Select columns to enable ordering.", className="text-muted")
+
+    selected_columns = []
+    for checked, col_id in zip(checkbox_values, checkbox_ids):
+        if checked:
+            selected_columns.append({'table': col_id['table'], 'column': col_id['column']})
+
+    if not selected_columns:
+        return html.P("Select columns to enable ordering.", className="text-muted")
+
+    ordered_columns = []
+    if isinstance(column_order, list):
+        for item in column_order:
+            if item in selected_columns and item not in ordered_columns:
+                ordered_columns.append(item)
+
+    for item in selected_columns:
+        if item not in ordered_columns:
+            ordered_columns.append(item)
+
+    order_rows = []
+    for idx, col in enumerate(ordered_columns):
+        order_rows.append(
+            dbc.Row([
+                dbc.Col(html.Div(f"{idx + 1}. {col['table']}.{col['column']}", className="fw-semibold"), width=6),
+                dbc.Col(
+                    dbc.Button(
+                        [html.I(className="fas fa-arrow-up me-1"), "Up"],
+                        id={'type': 'move-column', 'table': col['table'], 'column': col['column'], 'direction': 'up'},
+                        color='secondary',
+                        size='sm',
+                        className='me-1'
+                    ),
+                    width=3
+                ),
+                dbc.Col(
+                    dbc.Button(
+                        [html.I(className="fas fa-arrow-down me-1"), "Down"],
+                        id={'type': 'move-column', 'table': col['table'], 'column': col['column'], 'direction': 'down'},
+                        color='secondary',
+                        size='sm'
+                    ),
+                    width=3
+                )
+            ], className='mb-2 align-items-center')
+        )
+
+    return order_rows
+
+# Reorder selected columns using move buttons
+@callback(
+    Output('custom-analysis-column-order', 'data'),
+    Input({'type': 'move-column', 'table': ALL, 'column': ALL, 'direction': ALL}, 'n_clicks'),
+    State('custom-analysis-column-order', 'data'),
+    prevent_initial_call=True
+)
+def reorder_columns(move_clicks, column_order):
+    if not column_order:
+        return dash.no_update
+
+    triggered = ctx.triggered_id
+    if not triggered or not isinstance(triggered, dict):
+        return dash.no_update
+
+    table = triggered.get('table')
+    column = triggered.get('column')
+    direction = triggered.get('direction')
+
+    target = {'table': table, 'column': column}
+    if target not in column_order:
+        return dash.no_update
+
+    ordered_columns = list(column_order)
+    index = ordered_columns.index(target)
+
+    if direction == 'up' and index > 0:
+        ordered_columns[index - 1], ordered_columns[index] = ordered_columns[index], ordered_columns[index - 1]
+    elif direction == 'down' and index < len(ordered_columns) - 1:
+        ordered_columns[index + 1], ordered_columns[index] = ordered_columns[index], ordered_columns[index + 1]
+    else:
+        return dash.no_update
+
+    return ordered_columns
 
 # Add join functionality
 @callback(
@@ -1046,6 +1181,223 @@ def update_conditions_from_ui(tables, columns, operators, values, query_data):
     query_data['conditions'] = conditions
     return query_data
 
+# Manage Group By rows and persist configuration
+@callback(
+    [Output('groupby-container', 'children'),
+     Output('custom-analysis-query-data', 'data', allow_duplicate=True)],
+    [Input('add-groupby-btn', 'n_clicks'),
+     Input('tables-dropdown', 'value'),
+     Input('custom-analysis-query-data', 'data')],
+    State('custom-analysis-schema', 'data'),
+    prevent_initial_call=True
+)
+def manage_groupby(add_clicks, selected_tables, query_data, schema):
+    if not query_data:
+        query_data = {}
+
+    group_by = query_data.get('group_by', [])
+    ctx_triggered = ctx.triggered_id
+
+    if ctx_triggered == 'add-groupby-btn' and add_clicks and selected_tables:
+        group_by.append({
+            'id': f'groupby-{len(group_by)}',
+            'table': selected_tables[0],
+            'column': ''
+        })
+    elif isinstance(ctx_triggered, str) and ctx_triggered.startswith('remove-groupby-'):
+        idx = int(ctx_triggered.split('-')[-1])
+        if 0 <= idx < len(group_by):
+            group_by.pop(idx)
+
+    groupby_components = []
+    for i, row in enumerate(group_by):
+        table_name = row.get('table', '')
+        column_options = []
+        if schema and table_name and table_name in schema:
+            column_options = [{'label': col['name'], 'value': col['name']} for col in schema[table_name]]
+
+        groupby_components.append(
+            dbc.Row([
+                dbc.Col([
+                    dbc.Select(
+                        id={'type': 'groupby-table-select', 'index': i},
+                        options=[{'label': t, 'value': t} for t in selected_tables] if selected_tables else [],
+                        value=table_name,
+                        placeholder='Table',
+                        className='mb-2'
+                    )
+                ], width=4),
+                dbc.Col([
+                    dcc.Dropdown(
+                        id={'type': 'groupby-column-dropdown', 'index': i},
+                        options=column_options,
+                        value=row.get('column', ''),
+                        placeholder='Column',
+                        clearable=True,
+                        searchable=True,
+                        className='mb-2'
+                    )
+                ], width=6),
+                dbc.Col([
+                    dbc.Button([
+                        html.I(className='fas fa-trash')
+                    ], id=f'remove-groupby-{i}', color='danger', size='sm', className='mb-2')
+                ], width=2)
+            ], className='mb-3 align-items-end')
+        )
+
+    query_data['group_by'] = group_by
+    return groupby_components, query_data
+
+# Manage Order By rows and persist configuration
+@callback(
+    [Output('orderby-container', 'children'),
+     Output('custom-analysis-query-data', 'data', allow_duplicate=True)],
+    [Input('add-orderby-btn', 'n_clicks'),
+     Input('tables-dropdown', 'value'),
+     Input('custom-analysis-query-data', 'data')],
+    State('custom-analysis-schema', 'data'),
+    prevent_initial_call=True
+)
+def manage_orderby(add_clicks, selected_tables, query_data, schema):
+    if not query_data:
+        query_data = {}
+
+    order_by = query_data.get('order_by', [])
+    ctx_triggered = ctx.triggered_id
+
+    if ctx_triggered == 'add-orderby-btn' and add_clicks and selected_tables:
+        order_by.append({
+            'id': f'orderby-{len(order_by)}',
+            'table': selected_tables[0],
+            'column': '',
+            'direction': 'ASC'
+        })
+    elif isinstance(ctx_triggered, str) and ctx_triggered.startswith('remove-orderby-'):
+        idx = int(ctx_triggered.split('-')[-1])
+        if 0 <= idx < len(order_by):
+            order_by.pop(idx)
+
+    orderby_components = []
+    for i, row in enumerate(order_by):
+        table_name = row.get('table', '')
+        column_options = []
+        if schema and table_name and table_name in schema:
+            column_options = [{'label': col['name'], 'value': col['name']} for col in schema[table_name]]
+
+        orderby_components.append(
+            dbc.Row([
+                dbc.Col([
+                    dbc.Select(
+                        id={'type': 'orderby-table-select', 'index': i},
+                        options=[{'label': t, 'value': t} for t in selected_tables] if selected_tables else [],
+                        value=table_name,
+                        placeholder='Table',
+                        className='mb-2'
+                    )
+                ], width=3),
+                dbc.Col([
+                    dcc.Dropdown(
+                        id={'type': 'orderby-column-dropdown', 'index': i},
+                        options=column_options,
+                        value=row.get('column', ''),
+                        placeholder='Column',
+                        clearable=True,
+                        searchable=True,
+                        className='mb-2'
+                    )
+                ], width=4),
+                dbc.Col([
+                    dbc.Select(
+                        id={'type': 'orderby-direction-select', 'index': i},
+                        options=[
+                            {'label': 'ASC', 'value': 'ASC'},
+                            {'label': 'DESC', 'value': 'DESC'}
+                        ],
+                        value=row.get('direction', 'ASC'),
+                        className='mb-2'
+                    )
+                ], width=3),
+                dbc.Col([
+                    dbc.Button([
+                        html.I(className='fas fa-trash')
+                    ], id=f'remove-orderby-{i}', color='danger', size='sm', className='mb-2')
+                ], width=2)
+            ], className='mb-3 align-items-end')
+        )
+
+    query_data['order_by'] = order_by
+    return orderby_components, query_data
+
+# Persist Group By changes from form inputs
+@callback(
+    Output('custom-analysis-query-data', 'data', allow_duplicate=True),
+    [Input({'type': 'groupby-table-select', 'index': ALL}, 'value'),
+     Input({'type': 'groupby-column-dropdown', 'index': ALL}, 'value')],
+    State('custom-analysis-query-data', 'data'),
+    prevent_initial_call=True
+)
+def update_groupby_from_ui(tables, columns, query_data):
+    if not query_data:
+        query_data = {}
+
+    group_by = []
+    for i in range(max(len(tables) if tables else 0, len(columns) if columns else 0)):
+        group_by.append({
+            'id': f'groupby-{i}',
+            'table': tables[i] if tables and i < len(tables) else '',
+            'column': columns[i] if columns and i < len(columns) else ''
+        })
+
+    query_data['group_by'] = group_by
+    return query_data
+
+# Persist Order By changes from form inputs
+@callback(
+    Output('custom-analysis-query-data', 'data', allow_duplicate=True),
+    [Input({'type': 'orderby-table-select', 'index': ALL}, 'value'),
+     Input({'type': 'orderby-column-dropdown', 'index': ALL}, 'value'),
+     Input({'type': 'orderby-direction-select', 'index': ALL}, 'value')],
+    State('custom-analysis-query-data', 'data'),
+    prevent_initial_call=True
+)
+def update_orderby_from_ui(tables, columns, directions, query_data):
+    if not query_data:
+        query_data = {}
+
+    order_by = []
+    for i in range(max(
+            len(tables) if tables else 0,
+            len(columns) if columns else 0,
+            len(directions) if directions else 0)):
+        order_by.append({
+            'id': f'orderby-{i}',
+            'table': tables[i] if tables and i < len(tables) else '',
+            'column': columns[i] if columns and i < len(columns) else '',
+            'direction': directions[i] if directions and i < len(directions) else 'ASC'
+        })
+
+    query_data['order_by'] = order_by
+    return query_data
+
+# Persist query limit to query data
+@callback(
+    Output('custom-analysis-query-data', 'data', allow_duplicate=True),
+    Input('query-limit', 'value'),
+    State('custom-analysis-query-data', 'data'),
+    prevent_initial_call=True
+)
+def update_query_limit(limit_value, query_data):
+    if not query_data:
+        query_data = {}
+
+    if isinstance(limit_value, (int, float)) and limit_value > 0:
+        query_data['limit'] = int(limit_value)
+    else:
+        query_data['limit'] = None
+
+    return query_data
+
 # Execute query
 @callback(
     [Output('custom-analysis-results', 'data'),
@@ -1056,15 +1408,17 @@ def update_conditions_from_ui(tables, columns, operators, values, query_data):
      State('custom-analysis-schema', 'data'),
      State({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'value'),
      State({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'id'),
+     State({'type': 'column-alias-input', 'table': ALL, 'column': ALL}, 'value'),
+     State('custom-analysis-column-order', 'data'),
      State('custom-analysis-query-data', 'data')],
     prevent_initial_call=True
 )
-def execute_query(n_clicks, selected_tables, schema, column_values, column_ids, persisted_query_data):
+def execute_query(n_clicks, selected_tables, schema, column_values, column_ids, alias_values, column_order, persisted_query_data):
     if not n_clicks or not selected_tables:
         return None, html.P("Select tables and columns first", className="text-muted text-center"), ""
 
     # Build the query data from current selections and persisted join/condition state
-    query_data = build_query_data_from_ui(selected_tables, schema, column_values, column_ids)
+    query_data = build_query_data_from_ui(selected_tables, schema, column_values, column_ids, alias_values, column_order)
 
     if persisted_query_data:
         for key in ['joins', 'conditions', 'group_by', 'order_by', 'limit']:
@@ -1131,7 +1485,7 @@ def select_all_columns_table(n_clicks, column_ids):
     return [True] * len(column_ids)
 
 # Function to build query data from UI state
-def build_query_data_from_ui(tables, schema, column_values=None, column_ids=None):
+def build_query_data_from_ui(tables, schema, column_values=None, column_ids=None, alias_values=None, column_order=None):
     """Build complete query data from current UI state"""
     query_data = {
         'tables': tables or [],
@@ -1146,29 +1500,43 @@ def build_query_data_from_ui(tables, schema, column_values=None, column_ids=None
     if not tables or not schema:
         return query_data
 
-    # Collect selected columns - only include columns that are checked
+    selected_columns = []
     if column_values and column_ids:
-        for value, col_id in zip(column_values, column_ids):
+        alias_values = alias_values or []
+        for idx, (value, col_id) in enumerate(zip(column_values, column_ids)):
             if value:  # Only include checked columns
                 table = col_id['table']
                 column = col_id['column']
-                query_data['columns'].append({
+                alias = ''
+                if idx < len(alias_values) and alias_values[idx] is not None:
+                    alias = str(alias_values[idx]).strip()
+                selected_columns.append({
                     'table': table,
                     'column': column,
-                    'alias': ''
+                    'alias': alias
                 })
     else:
-        # Fallback: include all columns if no selection data available
         for table in tables:
             if table in schema:
                 table_columns = schema[table]
                 for col in table_columns:
-                    query_data['columns'].append({
+                    selected_columns.append({
                         'table': table,
                         'column': col['name'],
                         'alias': ''
                     })
 
+    ordered_columns = []
+    if isinstance(column_order, list):
+        for order_entry in column_order:
+            for col in selected_columns:
+                if col['table'] == order_entry.get('table') and col['column'] == order_entry.get('column') and col not in ordered_columns:
+                    ordered_columns.append(col)
+    for col in selected_columns:
+        if col not in ordered_columns:
+            ordered_columns.append(col)
+
+    query_data['columns'] = ordered_columns
     return query_data
 
 # Download CSV

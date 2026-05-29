@@ -2837,6 +2837,7 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
         # Get sales summary
         sales_query = f"""
         SELECT 
+            p.id AS project_id,
             p.name AS project_name,
             COUNT(*) AS stands_sold,
             SUM(ca.stand_value) AS total_sales,
@@ -2844,7 +2845,7 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
         FROM customer_accounts ca
         INNER JOIN Projects p ON ca.project_id = p.id
         WHERE {date_condition} AND ca.deleted = 0 AND ca.sale_type_id != 3 {project_filter}
-        GROUP BY p.name
+        GROUP BY p.id, p.name
         ORDER BY p.name
         """
         sales_df = pd.read_sql(sales_query, engine)
@@ -3065,16 +3066,18 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
         collections_map = {}
         if not collections_by_project_df.empty:
             for _, crow in collections_by_project_df.iterrows():
-                pname = crow.get('project_name')
+                pid = crow.get('project_id')
                 amt = crow.get('total_collections')
                 try:
-                    collections_map[str(pname)] = float(amt) if amt is not None and not pd.isna(amt) else 0.0
+                    if pid is not None and not pd.isna(pid):
+                        collections_map[int(pid)] = float(amt) if amt is not None and not pd.isna(amt) else 0.0
                 except Exception:
-                    collections_map[str(pname)] = 0.0
+                    collections_map[str(pid)] = 0.0
 
         for _, row in sales_df.iterrows():
-            proj_name = row['project_name']
-            total_collections_amt = collections_map.get(str(proj_name), 0.0)
+            proj_id = row['project_id'] if 'project_id' in row else None
+            lookup_key = int(proj_id) if proj_id is not None and not pd.isna(proj_id) else row.get('project_name')
+            total_collections_amt = collections_map.get(lookup_key, 0.0)
             html_content += f"""
                 <tr>
                     <td>{row['project_name']}</td>

@@ -256,6 +256,7 @@ def generate_pdf_download(df):
 layout = html.Div([
     # Store components
     dcc.Store(id='debtors-data-store', data={}),
+    dcc.Store(id='debtors-preload-store', data={'loaded': False}),
     dcc.Download(id="debtors-csv-download"),
     dcc.Download(id="debtors-pdf-download"),
     dcc.Download(id="ageing-csv-download"),
@@ -289,7 +290,7 @@ layout = html.Div([
                                 ], className="text-muted mb-1 d-block fw-bold"),
                                 dcc.DatePickerSingle(
                                     id="debtors-start-date",
-                                    date=datetime.datetime.now() - relativedelta(months=3),
+                                    date=datetime.datetime(1900, 1, 1),
                                     display_format='YYYY-MM-DD',
                                     className="modern-date-picker",
                                     style={"width": "100%"}
@@ -765,10 +766,11 @@ def toggle_debtors_filter(filter_data, is_open):
      Input("debtors-end-date", "date"),
      Input("debtors-min-amount", "value"),
      Input("debtors-project-filter", "value"),
-     Input("debtors-balance-filter", "value")],
+     Input("debtors-balance-filter", "value"),
+     Input("debtors-preload-store", "data")],
     prevent_initial_call=False
 )
-def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filter, balance_filter):
+def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filter, balance_filter, preload_data):
     engine = get_user_db_engine()
     
     if not engine:
@@ -778,11 +780,15 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
         return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, empty_fig, [], [], [], {}, "", "", [{'label':'All','value':'All'}], 'All']
     
     try:
-        # Convert dates to proper format
+        # Convert dates to proper format - default to all-time records
         if not start_date:
-            start_date = (datetime.datetime.now() - relativedelta(months=3)).strftime('%Y-%m-%d')
+            start_date = datetime.datetime(1900, 1, 1).strftime('%Y-%m-%d')
+        else:
+            start_date = pd.to_datetime(start_date).strftime('%Y-%m-%d') if isinstance(start_date, str) else start_date.strftime('%Y-%m-%d') if hasattr(start_date, 'strftime') else start_date
         if not end_date:
             end_date = datetime.datetime.now().strftime('%Y-%m-%d')
+        else:
+            end_date = pd.to_datetime(end_date).strftime('%Y-%m-%d') if isinstance(end_date, str) else end_date.strftime('%Y-%m-%d') if hasattr(end_date, 'strftime') else end_date
         if not min_amount:
             min_amount = 0
         
@@ -1595,3 +1601,70 @@ def download_ageing_pdf(n_clicks, ageing_data):
     except Exception as e:
         print(f"Error downloading Ageing PDF: {e}")
         return None
+
+# Preload callback to trigger data loading when page loads
+# Preload callback to trigger data loading when page loads
+@callback(
+    Output("debtors-preload-store", "data"),
+    Input("debtors-start-date", "id"),
+    prevent_initial_call=False
+)
+def preload_debtors_data(_):
+    """Preload all-time debtors and ageing data when the page first loads"""
+    try:
+        # Get the engine and preload data
+        engine = get_user_db_engine()
+        if engine:
+            # Preload debtors data for all time
+            query = """
+            SELECT 
+                d.id,
+                d.debtors_balance,
+                d.amount_due,
+                d.account_balance,
+                d.amount_paid,
+                d.months_behind,
+                d.status,
+                d.project_id,
+                ca.customer_id,
+                ca.account_name,
+                ca.contract_start_date,
+                ca.contract_end_date,
+                ca.stand_id,
+                ca.stand_size,
+                ca.registration_date,
+                p.name AS project_name,
+                aa.bal_120_plus,
+                aa.bal_120,
+                aa.bal_90,
+                aa.bal_60,
+                aa.bal_30
+            FROM debtors d
+            INNER JOIN customer_accounts ca ON d.customer_account_id = ca.customer_id
+            LEFT JOIN projects p ON d.project_id = p.id
+            LEFT JOIN ageing_analyses aa ON d.customer_account_id = aa.customer_account_id
+            WHERE d.amount_due > 0
+            ORDER BY d.amount_due DESC
+            LIMIT 10000
+            """
+            df = pd.read_sql(query, engine)
+            print(f"[PRELOAD] Loaded {len(df)} debtors records into memory")
+            
+            # Also preload ageing data
+            ageing_query = """
+            SELECT 
+                aa.id,
+                aa.customer_account_id,
+                ca.account_name,
+                aa.debtors_balance
+            FROM ageing_analyses aa
+            LEFT JOIN customer_accounts ca ON aa.customer_account_id = ca.id
+            WHERE aa.debtors_balance != 0 AND aa.debtors_balance IS NOT NULL
+            LIMIT 10000
+            """
+            aa_df = pd.read_sql(ageing_query, engine)
+            print(f"[PRELOAD] Loaded {len(aa_df)} ageing records into memory")
+    except Exception as e:
+        print(f"[PRELOAD] Error preloading data: {e}")
+    
+    return {'loaded': True}

@@ -48,6 +48,7 @@ layout = html.Div([
                                                     {"label": "Customer Accounts", "value": "customer"},
                                                     {"label": "Agent Performance", "value": "agent"},
                                                     {"label": "Cancellations", "value": "cancellations"},
+                                                    {"label": "Collections", "value": "collections"},
                                                     {"label": "Timeline-Based Reports", "value": "timeline"},
                                                     {"label": "Developed Stands Analysis", "value": "developed_stands"},
                                                     {"label": "Debtors Reports", "value": "debtors"}
@@ -215,7 +216,8 @@ layout = html.Div([
                                                 {"label": "Stands Reports", "value": "stands"},
                                                 {"label": "Customer Reports", "value": "customer"},
                                                 {"label": "Agent Reports", "value": "agent"},
-                                                {"label": "Cancellations Reports", "value": "cancellations"}
+                                                {"label": "Cancellations Reports", "value": "cancellations"},
+                                                {"label": "Collections Reports", "value": "collections"}
                                             ],
                                             value="all",
                                             className="mb-2"
