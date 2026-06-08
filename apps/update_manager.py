@@ -1,8 +1,3 @@
-"""
-Update Integration Helper - Add this to your main app (app.py or main.py)
-Handles showing update dialogs and managing the update process
-"""
-
 import logging
 from apps.auto_update import ApplicationUpdater, UpdateScheduler
 

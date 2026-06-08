@@ -5,6 +5,9 @@ from flask import session
 from sqlalchemy import create_engine, text
 from apps.auth import login_user, initialize_auth_table
 import logging
+import threading
+import pandas as pd
+from apps import cache_utils
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
@@ -36,20 +39,20 @@ layout = html.Div([
                 html.Div([
                     # Logo/Brand
                     html.Div([
-                        html.H1("AIBES Analytics", className="text-white text-center mb-2"),
-                        html.P("AIBES Data Analysis And Visualization", className="text-white-50 text-center mb-4")
+                        html.Div("AIBES Analytics", className="text-white text-center mb-2", style={"fontSize": "24px"}),
+                        html.Div("AIBES Data Analysis And Visualization", className="text-white-50 text-center mb-4", style={"fontSize": "14px"})
                     ], className="mb-4"),
                     
                     # Login Card
                     dbc.Card([
                         dbc.CardBody([
-                            html.H3("Login to Your Account", className="text-center mb-4"),
+                            html.Div("Login to Your Account", className="text-center mb-4", style={"fontSize": "14px"}),
                             
                             # Connection status alert
-                            html.Div(id="login-connection-status", className="mb-3"),
+                            html.Div(id="login-connection-status", className="mb-3", style={"fontSize": "14px"}),
                             
                             # Alert for messages
-                            html.Div(id="login-alert", className="mb-3"),
+                            html.Div(id="login-alert", className="mb-3", style={"fontSize": "14px"}),
                             
                             # Username input
                             dbc.Row([
@@ -60,7 +63,7 @@ layout = html.Div([
                                         type="text",
                                         placeholder="Enter username or email",
                                         className="form-control",
-                                        style={"padding": "10px 15px"}
+                                        style={"padding": "4px 4px","fontSize": "14px"}
                                     )
                                 ], width=12, className="mb-3")
                             ]),
@@ -74,7 +77,7 @@ layout = html.Div([
                                         type="password",
                                         placeholder="Enter password",
                                         className="form-control",
-                                        style={"padding": "10px 15px"}
+                                        style={"padding": "4px 4px", "fontSize": "14px"}
                                     )
                                 ], width=12, className="mb-3")
                             ]),
@@ -132,7 +135,7 @@ layout = html.Div([
                     'paddingTop': '50px',
                     'paddingBottom': '50px'
                 })
-            ], width=12, md=8, lg=6, className="mx-auto")
+            ], width=12, md=8, lg=4, className="mx-auto")
         ], className="justify-content-center align-items-center min-vh-100")
     ], fluid=True)
 ], style={'minHeight': '100vh'})
@@ -230,6 +233,51 @@ def handle_login(n_clicks, username, password, remember):
             session['user_data'] = result['user_data']
             session['is_logged_in'] = True
             
+            # Prefetch commonly used datasets (ageing and debtors) in background
+            def _prefetch(engine_url, user_id):
+                try:
+                    from sqlalchemy import create_engine
+                    eng = create_engine(engine_url)
+                    # Ageing analyses
+                    try:
+                        ageing_query = """
+                        SELECT aa.* FROM ageing_analyses aa WHERE aa.debtors_balance != 0 AND aa.debtors_balance IS NOT NULL
+                        ORDER BY aa.debtors_balance DESC
+                        """
+                        ageing_df = cache_utils.cached_read_sql(session.get('user_id'), eng, ageing_query)
+                        cache_utils.set_cache(user_id, 'ageing_analyses', ageing_df, timeout=600)
+                    except Exception:
+                        pass
+
+                    # Debtors (default parameters - all time, min_amount 0)
+                    try:
+                        debtors_query = """
+                        SELECT d.*, ca.customer_id, ca.account_name, ca.registration_date, p.name AS project_name
+                        FROM debtors d
+                        INNER JOIN customer_accounts ca ON d.customer_account_id = ca.customer_id
+                        LEFT JOIN projects p ON d.project_id = p.id
+                        ORDER BY d.amount_due DESC
+                        LIMIT 2000
+                        """
+                        debtors_df = cache_utils.cached_read_sql(session.get('user_id'), eng, debtors_query)
+                        cache_utils.set_cache(user_id, 'debtors_default', debtors_df, timeout=600)
+                    except Exception:
+                        pass
+
+                    try:
+                        eng.dispose()
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
+
+            try:
+                user_id = result['user_id']
+                engine_url = db_connection_string
+                t = threading.Thread(target=_prefetch, args=(engine_url, user_id), daemon=True)
+                t.start()
+            except Exception:
+                pass
             # Redirect to dashboard
             logger.info(f"User logged in: {username}")
             return "/apps/dashboard", dbc.Alert(

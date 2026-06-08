@@ -16,6 +16,7 @@ from sqlalchemy import text, create_engine
 import logging
 import hashlib
 import io
+from apps import cache_utils
 
 
 # PDF Generation imports
@@ -113,6 +114,24 @@ def format_number(value, decimal_places=2, currency=False):
         return str(value)
 
 
+def safe_numeric(value, default=0.0):
+    """Convert a value to a float safely, treating non-numeric values as zero."""
+    try:
+        if value is None:
+            return float(default)
+        if isinstance(value, str):
+            value = value.strip()
+            if value == "" or value.lower() in {"nan", "none", "null"}:
+                return float(default)
+        if isinstance(value, (int, float, np.floating, np.integer)):
+            if isinstance(value, float) and np.isnan(value):
+                return float(default)
+            return float(value)
+        return float(value)
+    except Exception:
+        return float(default)
+
+
 def safe_filename_component(value, default):
     """Return a safe filename component from a value or default string."""
     text_value = value if value else default
@@ -161,7 +180,10 @@ def get_historical_trend_data(engine, query_template, base_params, years_back=3)
             params['year'] = year
             
             try:
-                df = pd.read_sql(text(query_template), engine, params=params)
+                try:
+                    df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(query_template), params=params, timeout=600)
+                except Exception:
+                    df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(query_template), params=params)
                 if not df.empty:
                     df['year'] = year
                     trend_data.append(df)
@@ -354,20 +376,15 @@ def generate_natural_response(query_category, data, previous_period_data=None, c
             project_name = context.get('project_name') if context else None
             if not project_name:
                 project_name = data[0].get('project_name', 'the project')
-            response = f"**Available Stands for {project_name}:**\n\n"
             total = len(data)
-            # Limit long lists in message but include counts
-            display_rows = data[:50]
-            for idx, row in enumerate(display_rows, 1):
-                stand_num = row.get('stand_number') or row.get('stand_id') or 'N/A'
-                size = row.get('size') or row.get('stand_size') or 'N/A'
-                price = row.get('price') or row.get('stand_value') or 0
-                response += f"{idx}. Stand: **{stand_num}** | Size: **{size}** | Price: **${price:,.2f}**\n"
-            if total > len(display_rows):
-                response += f"\n... and {total - len(display_rows)} more available stands. Use the 'Download CSV' button to get the full list."
-            else:
-                response += f"\nTotal available stands: **{total}**"
-            response += "\n\n💡 Tip: click 'Download CSV' to export full stand list with sizes and prices."
+            
+            # Natural response with count summary
+            response = f"There are **{total:,} stands available** for the **{project_name}** project.\n\n"
+            response += "💡 You can:\n"
+            response += "• **View all stands** with their sizes and prices\n"
+            response += "• **Search by size** to find stands matching your requirements\n"
+            response += "• **Search by price** to find stands within your budget\n"
+            response += "• **Download CSV** to export the complete list for analysis"
         else:
             response = "No available stands found for that project. Please specify the project name and try again."
     
@@ -521,50 +538,40 @@ def generate_natural_response(query_category, data, previous_period_data=None, c
     elif query_category == 'debtors_list':
         if data and len(data) > 0:
             total_debtors = len(data)
-            total_amount_due = sum(row.get('amount_due', 0) or 0 for row in data)
+            total_amount_due = sum(safe_numeric(row.get('amount_due', 0)) for row in data)
+            total_debtors_balance = sum(safe_numeric(row.get('debtors_balance', 0)) for row in data)
             balance_bucket = context.get('balance_bucket') if context else None
             bucket_label = None
             if balance_bucket:
                 bucket_label = balance_bucket.replace('bal_', '').replace('_', ' ').upper()
-            
+
+            bucket_counts = {
+                '120+ days': sum(1 for row in data if safe_numeric(row.get('bal_120_plus', 0)) > 0),
+                '120 days': sum(1 for row in data if safe_numeric(row.get('bal_120', 0)) > 0),
+                '90 days': sum(1 for row in data if safe_numeric(row.get('bal_90', 0)) > 0),
+                '60 days': sum(1 for row in data if safe_numeric(row.get('bal_60', 0)) > 0),
+                '30 days': sum(1 for row in data if safe_numeric(row.get('bal_30', 0)) > 0)
+            }
+            bucket_totals = {
+                '120+ days': sum(safe_numeric(row.get('bal_120_plus', 0)) for row in data),
+                '120 days': sum(safe_numeric(row.get('bal_120', 0)) for row in data),
+                '90 days': sum(safe_numeric(row.get('bal_90', 0)) for row in data),
+                '60 days': sum(safe_numeric(row.get('bal_60', 0)) for row in data),
+                '30 days': sum(safe_numeric(row.get('bal_30', 0)) for row in data)
+            }
+
             if bucket_label:
-                response = f"**Debtors Summary ({bucket_label}):** Found **{total_debtors:,} debtors** with outstanding balances totaling **${total_amount_due:,.2f}**.\n\n"
+                response = f"There are **{total_debtors:,} debtors** in the {bucket_label} bucket, with a total outstanding amount of **${total_amount_due:,.2f}**.\n\n"
             else:
-                response = f"**Debtors Summary:** Found **{total_debtors:,} debtors** with outstanding balances totaling **${total_amount_due:,.2f}**.\n\n"
-            response += "**Top Debtors by Amount Due:**\n\n"
-            
-            # Show top 10 debtors or all if less than 10
-            display_count = min(10, len(data))
-            for idx, row in enumerate(data[:display_count], 1):
-                debtor_name = row.get('debtor_name', 'Unknown')
-                amount_due = row.get('amount_due', 0) or 0
-                balance = row.get('balance', 0) or 0
-                debtors_balance = row.get('debtors_balance', 0) or 0
-                months_behind = row.get('months_behind', 0) or 0
-                stand_id = row.get('stand_id', 'N/A')
-                stand_size = row.get('stand_size') or row.get('size') or 'N/A'
-                project_name = row.get('project_name', 'Unknown Project')
-                
-                # Ageing analysis columns
-                bal_120_plus = row.get('bal_120_plus', 0) or 0
-                bal_120 = row.get('bal_120', 0) or 0
-                bal_90 = row.get('bal_90', 0) or 0
-                bal_60 = row.get('bal_60', 0) or 0
-                bal_30 = row.get('bal_30', 0) or 0
-                
-                response += f"{idx}. **{debtor_name}**\n"
-                response += f"   └─ Amount Due: **${amount_due:,.2f}** | Balance: **${balance:,.2f}** | Debtors Balance: **${debtors_balance:,.2f}**\n"
-                response += f"   └─ Stand: **{stand_id}** | Size: **{stand_size}** | Project: **{project_name}** | Months Behind: **{months_behind}**\n"
-                
-                # Add ageing analysis breakdown if any balances exist
-                ageing_total = bal_120_plus + bal_120 + bal_90 + bal_60 + bal_30
-                if ageing_total > 0:
-                    response += f"   └─ Ageing: 120+ days: **${bal_120_plus:,.2f}** | 120 days: **${bal_120:,.2f}** | 90 days: **${bal_90:,.2f}** | 60 days: **${bal_60:,.2f}** | 30 days: **${bal_30:,.2f}**\n"
-            
-            if len(data) > 10:
-                remaining = len(data) - 10
-                remaining_amount = sum(row.get('amount_due', 0) or 0 for row in data[10:])
-                response += f"\n... and **{remaining} more debtors** with total outstanding of **${remaining_amount:,.2f}**"
+                response = f"There are **{total_debtors:,} debtors** with outstanding balances, totaling **${total_amount_due:,.2f}** across all aging buckets.\n\n"
+
+            response += "**Aging breakdown:**\n"
+            for bucket_name in ['120+ days', '120 days', '90 days', '60 days', '30 days']:
+                count = bucket_counts[bucket_name]
+                amount = bucket_totals[bucket_name]
+                response += f"• **{count:,} debtors** have balances in **{bucket_name}**, totaling **${amount:,.2f}**\n"
+
+            response += f"\nThe detailed debtor records are shown in the table below, including individual balances and aging columns."
         else:
             response = "No debtors found with outstanding balances for this period."
     
@@ -636,7 +643,10 @@ def get_target_for_period(engine, target_type, target_year, target_month=None, t
             "target_week": target_week
         }
         
-        result = pd.read_sql(text(query), engine, params=params)
+        try:
+            result = cache_utils.cached_read_sql(session.get('user_id'), engine, text(query), params=params, timeout=600)
+        except Exception:
+            result = cache_utils.cached_read_sql(session.get('user_id'), engine, text(query), params=params)
         
         if not result.empty:
             row = result.iloc[0]
@@ -1100,7 +1110,10 @@ class HybridChatbotEngine:
             return None
         try:
             query = "SELECT id FROM Projects WHERE name = :project_name"
-            result = pd.read_sql(text(query), engine, params={"project_name": project_name})
+            try:
+                result = cache_utils.cached_read_sql(session.get('user_id'), engine, text(query), params={"project_name": project_name}, timeout=600)
+            except Exception:
+                result = cache_utils.cached_read_sql(session.get('user_id'), engine, text(query), params={"project_name": project_name})
             if not result.empty:
                 return result.iloc[0]['id']
             return None
@@ -1862,9 +1875,13 @@ def generate_pdf_report_chatbot(start_date, end_date, report_type, report_catego
         
         # Get company info from database
         try:
-            company_info = pd.read_sql(
-                "SELECT company_name, logo_path FROM aibesinsights_company_settings WHERE id = 1",
-                engine
+            try:
+                company_info = cache_utils.cached_read_sql(session.get('user_id'), engine, 
+                    text("SELECT company_name, logo_path FROM aibesinsights_company_settings WHERE id = 1"), params=None, timeout=600)
+            except Exception:
+                company_info = cache_utils.cached_read_sql(session.get('user_id'), engine,
+                text("SELECT company_name, logo_path FROM aibesinsights_company_settings WHERE id = 1"),
+                params=None
             )
             if not company_info.empty:
                 company_name = company_info.iloc[0]['company_name']
@@ -2083,7 +2100,10 @@ def get_report_data(engine, start_date, end_date, report_category):
         WHERE transaction_date >= %s AND transaction_date <= %s
         """
         
-        summary_df = pd.read_sql(summary_query, engine, params=[start_date, end_date])
+        try:
+            summary_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(summary_query), params=[start_date, end_date], timeout=600)
+        except Exception:
+            summary_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(summary_query), params=[start_date, end_date])
         if not summary_df.empty:
             data['summary'] = summary_df.iloc[0].to_dict()
         
@@ -2103,7 +2123,10 @@ def get_report_data(engine, start_date, end_date, report_category):
         ORDER BY stands_value DESC
         """
         
-        project_df = pd.read_sql(project_query, engine, params=[start_date, end_date])
+        try:
+            project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(project_query), params=[start_date, end_date], timeout=600)
+        except Exception:
+            project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(project_query), params=[start_date, end_date])
         if not project_df.empty:
             data['project_data'] = project_df
         
@@ -2122,7 +2145,10 @@ def get_report_data(engine, start_date, end_date, report_category):
         LIMIT 10
         """
         
-        agent_df = pd.read_sql(agent_query, engine, params=[start_date, end_date])
+        try:
+            agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(agent_query), params=[start_date, end_date], timeout=600)
+        except Exception:
+            agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(agent_query), params=[start_date, end_date])
         if not agent_df.empty:
             data['sales_breakdown'] = agent_df
         
@@ -2144,7 +2170,10 @@ def get_period_targets_data(engine, start_date, end_date, report_type, report_ca
         WHERE target_date >= %s AND target_date <= %s
         """
         
-        targets_df = pd.read_sql(targets_query, engine, params=[start_date, end_date])
+        try:
+            targets_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(targets_query), params=[start_date, end_date], timeout=600)
+        except Exception:
+            targets_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(targets_query), params=[start_date, end_date])
         if not targets_df.empty:
             return targets_df.iloc[0].to_dict()
         else:
@@ -2347,7 +2376,28 @@ def create_chatbot_layout():
                         ], style={"marginLeft": "15px"})
                     ], style={"display": "flex", "alignItems": "center"})
                 ], width="auto"),
-            ], style={"padding": "15px 20px", "alignItems": "center", "marginTop": "0"})
+                dbc.Col([
+                    dbc.DropdownMenu(
+                        children=[
+                            dbc.DropdownMenuItem(
+                                "Clear Chat",
+                                id="chatbot-clear-history-menu-item",
+                                n_clicks=0
+                            ),
+                            dbc.DropdownMenuItem(divider=True),
+                            dbc.DropdownMenuItem(
+                                "Export Chat",
+                                id="chatbot-export-chat-menu-item",
+                                n_clicks=0
+                            ),
+                        ],
+                        nav=True,
+                        in_navbar=True,
+                        label=html.I(className="fas fa-cog", style={"fontSize": "16px"}),
+                        toggle_class_name="nav-link",
+                    )
+                ], width="auto", className="ms-auto")
+            ], className="w-100 align-items-center")
         ], style={"background": "linear-gradient(135deg, #667eea 0%, #764ba2 100%)", "color": "white", "boxShadow": "0 4px 6px rgba(0,0,0,0.1)"}),
         
         # Chat Container
@@ -2382,13 +2432,6 @@ def create_chatbot_layout():
                 ], width=11),
                 dbc.Col([
                     html.Div([
-                        dbc.Button(html.I(className="fas fa-trash"),
-                                   id="chatbot-clear-history-btn",
-                                   title="Clear chat history",
-                                   color="secondary",
-                                   size="sm",
-                                   className="me-2",
-                                   style={"borderRadius": "50%", "width": "38px", "height": "38px"}),
                         dbc.Button(html.I(className="fas fa-paper-plane"),
                                    id="chatbot-send-button",
                                    style={"borderRadius": "50%", "width": "45px", "height": "45px",
@@ -2467,6 +2510,62 @@ def create_chatbot_layout():
             ])
         ], id="chatbot-report-modal", centered=True),
         
+        # Filter Stands Modal
+        dbc.Modal([
+            dbc.ModalHeader(dbc.ModalTitle([
+                html.I(className="fas fa-filter me-2"),
+                "Filter Available Stands"
+            ])),
+            dbc.ModalBody([
+                html.Div([
+                    html.Div(id="chatbot-filter-modal-filter-type", style={"display": "none"}),  # Hidden div to store filter type
+                    html.Div(id="chatbot-filter-modal-project", style={"display": "none"}),  # Hidden div to store project
+                    
+                    html.Div([
+                        dbc.Label("Enter Stand Size", className="fw-bold mb-2"),
+                        dbc.Input(
+                            id="chatbot-filter-size-value",
+                            placeholder="e.g., 200, 300, 500",
+                            type="text",
+                            className="mb-3"
+                        ),
+                        html.Small("Enter the stand size you're looking for", className="text-muted")
+                    ], id="chatbot-filter-size-group", style={"display": "none"}),
+                    
+                    html.Div([
+                        dbc.Label("Price Range", className="fw-bold mb-2"),
+                        dbc.Row([
+                            dbc.Col([
+                                dbc.Input(
+                                    id="chatbot-filter-min-price",
+                                    placeholder="Min price",
+                                    type="number",
+                                    className="mb-3"
+                                )
+                            ], md=6),
+                            dbc.Col([
+                                dbc.Input(
+                                    id="chatbot-filter-max-price",
+                                    placeholder="Max price",
+                                    type="number",
+                                    className="mb-3"
+                                )
+                            ], md=6)
+                        ]),
+                        html.Small("Enter minimum and maximum price values", className="text-muted")
+                    ], id="chatbot-filter-price-group", style={"display": "none"}),
+                    html.Div(id="chatbot-filter-modal-error", className="text-danger mb-2"),
+                ])
+            ]),
+            dbc.ModalFooter([
+                dbc.Button("Cancel", id="chatbot-filter-cancel-btn", color="secondary"),
+                dbc.Button([
+                    html.I(className="fas fa-search me-2"),
+                    "Search"
+                ], id="chatbot-filter-search-btn", color="primary")
+            ])
+        ], id="chatbot-filter-modal", centered=True),
+        
         dcc.Location(id='chatbot-url', refresh=False),
         dcc.Download(id="chatbot-csv-download")
     ], style={"display": "flex", "flexDirection": "column", "height": "calc(100vh - 70px)"})
@@ -2502,7 +2601,7 @@ def stop_chat_thinking(conversation_history, thinking_state):
 # Callback to handle chat interactions
 @callback(
     [Output('chatbot-conversation-store', 'data', allow_duplicate=True),
-     Output('chatbot-user-input', 'value'),
+     Output('chatbot-user-input', 'value', allow_duplicate=True),
      Output('chatbot-viz-data-store', 'data')],
     [Input('chatbot-send-button', 'n_clicks'),
      Input('chatbot-user-input', 'n_submit')],
@@ -2566,7 +2665,10 @@ def handle_chat_interaction(send_clicks, submit, user_message, conversation_hist
                 try:
                     # Execute query with parameters
                     params = result.get('params', {})
-                    df = pd.read_sql(text(result['sql']), engine, params=params)
+                    try:
+                        df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(result['sql']), params=params, timeout=600)
+                    except Exception:
+                        df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(result['sql']), params=params)
                     
                     # Initialize additional context
                     additional_context = {}
@@ -2582,7 +2684,10 @@ def handle_chat_interaction(send_clicks, submit, user_message, conversation_hist
                             prev_params['end_date'] = prev_end
                             
                             # Execute same query for previous period
-                            prev_df = pd.read_sql(text(result['sql']), engine, params=prev_params)
+                            try:
+                                prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(result['sql']), params=prev_params, timeout=600)
+                            except Exception:
+                                prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(result['sql']), params=prev_params)
                         except:
                             prev_df = None  # If we can't get previous data, continue without it
                     
@@ -2593,8 +2698,14 @@ def handle_chat_interaction(send_clicks, submit, user_message, conversation_hist
                             available_query = "SELECT COUNT(stand_number) AS available_stands FROM Stands WHERE available = 1 AND to_sale = 1"
                             reserved_query = "SELECT COUNT(stand_number) AS reserved_stands FROM Stands WHERE available = 1 AND to_sale = 0"
                             
-                            available_df = pd.read_sql(available_query, engine)
-                            reserved_df = pd.read_sql(reserved_query, engine)
+                            try:
+                                available_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(available_query), params=None, timeout=600)
+                            except Exception:
+                                available_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(available_query))
+                            try:
+                                reserved_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(reserved_query), params=None, timeout=600)
+                            except Exception:
+                                reserved_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(reserved_query))
                             
                             if not available_df.empty:
                                 additional_context['available_stands'] = available_df.iloc[0]['available_stands'] or 0
@@ -2640,7 +2751,10 @@ def handle_chat_interaction(send_clicks, submit, user_message, conversation_hist
                                     yoy_params['start_date'] = yoy_start
                                     yoy_params['end_date'] = yoy_end
                                     
-                                    yoy_df = pd.read_sql(text(yoy_query), engine, params=yoy_params)
+                                    try:
+                                        yoy_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(yoy_query), params=yoy_params, timeout=600)
+                                    except Exception:
+                                        yoy_df = cache_utils.cached_read_sql(session.get('user_id'), engine, text(yoy_query), params=yoy_params)
                                     if not yoy_df.empty:
                                         if result['category'] == 'total_sales' and 'total_sales' in df.columns:
                                             yoy_sales = yoy_df.iloc[0]['total_sales'] if 'total_sales' in yoy_df.columns else None
@@ -2832,7 +2946,7 @@ def get_chatbot_username():
             engine = get_user_db_engine()
             if engine and session.get('user_id'):
                 query = text("SELECT username, first_name, last_name FROM aibes_analytics_user WHERE id = :user_id")
-                result = pd.read_sql(query, engine, params={"user_id": session.get('user_id')})
+                result = cache_utils.cached_read_sql(session.get('user_id'), engine, query, params={"user_id": session.get('user_id')})
                 engine.dispose()
                 if not result.empty:
                     row = result.iloc[0]
@@ -2873,7 +2987,7 @@ def initialize_chatbot_greeting(pathname, conversation_history, stored_user_id):
 @callback(
     Output('chatbot-conversation-store', 'data', allow_duplicate=True),
     Output('chatbot-viz-data-store', 'data', allow_duplicate=True),
-    Input('chatbot-clear-history-btn', 'n_clicks'),
+    Input('chatbot-clear-history-menu-item', 'n_clicks'),
     State('chatbot-conversation-store', 'data'),
     prevent_initial_call=True
 )
@@ -3030,6 +3144,7 @@ def update_chat_display(conversation_history, viz_data):
                     html.Div([
                         html.Div([
                             html.Div(msg["message"], className="p-3 rounded-3", style={
+                                "fontSize": "13px",
                                 "maxWidth": "70%",
                                 "background": "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
                                 "color": "white",
@@ -3052,6 +3167,7 @@ def update_chat_display(conversation_history, viz_data):
                             ], style={"width": "32px", "height": "32px", "borderRadius": "50%", "background": "#f0f0f0", "display": "flex", "alignItems": "center", "justifyContent": "center"}),
                             html.Div([
                                 html.Div(msg["message"], className="p-3 rounded-3 bg-light border", style={
+                                    "fontSize": "13px",
                                     "maxWidth": "70%",
                                     "wordWrap": "break-word"
                                 }),
@@ -3070,6 +3186,7 @@ def update_chat_display(conversation_history, viz_data):
                             ], style={"width": "32px", "height": "32px", "borderRadius": "50%", "background": "#f0f0f0", "display": "flex", "alignItems": "center", "justifyContent": "center"}),
                             html.Div([
                                 html.Div(msg["message"], className="p-3 rounded-3 bg-light border mb-2", style={
+                                    "fontSize": "13px",
                                     "maxWidth": "70%",
                                     "wordWrap": "break-word"
                                 }),
@@ -3098,6 +3215,7 @@ def update_chat_display(conversation_history, viz_data):
                             ], style={"width": "32px", "height": "32px", "borderRadius": "50%", "background": "#f0f0f0", "display": "flex", "alignItems": "center", "justifyContent": "center"}),
                             html.Div([
                                 html.Div(msg["message"], className="p-3 rounded-3 bg-light border mb-2", style={
+                                    "fontSize": "13px",
                                     "maxWidth": "70%",
                                     "wordWrap": "break-word"
                                 }),
@@ -3120,6 +3238,7 @@ def update_chat_display(conversation_history, viz_data):
                             ], style={"width": "32px", "height": "32px", "borderRadius": "50%", "background": "#f0f0f0", "display": "flex", "alignItems": "center", "justifyContent": "center"}),
                             html.Div([
                                 html.Div(msg["message"], className="p-3 rounded-3 bg-light border", style={
+                                    "fontSize": "13px",
                                     "maxWidth": "70%",
                                     "wordWrap": "break-word",
                                     "whiteSpace": "pre-wrap"
@@ -3153,7 +3272,7 @@ def update_chat_display(conversation_history, viz_data):
                     response_elements.append(
                         html.Div([
                             dcc.Markdown(natural_response, className="mb-3", style={
-                                "fontSize": "14px",
+                                "fontSize": "13px",
                                 "lineHeight": "1.6",
                                 "color": "#333"
                             })
@@ -3237,6 +3356,9 @@ def update_chat_display(conversation_history, viz_data):
                                 dash_table.DataTable(
                                     data=table_data,
                                     columns=table_columns,
+                                    filter_action='native',
+                                    sort_action='native',
+                                    page_action='native',
                                     style_table={'overflowX': 'auto'},
                                     style_cell={
                                         'textAlign': 'left',
@@ -3274,6 +3396,9 @@ def update_chat_display(conversation_history, viz_data):
                                         dash_table.DataTable(
                                             data=table_data,
                                             columns=table_columns,
+                                            filter_action='native',
+                                            sort_action='native',
+                                            page_action='native',
                                             style_table={'overflowX': 'auto'},
                                             style_cell={
                                                 'textAlign': 'left',
@@ -3327,6 +3452,7 @@ def update_chat_display(conversation_history, viz_data):
                             ], className="d-flex flex-wrap")
                         ])
                     )
+                    
                 
                 chat_elements.append(
                     html.Div(response_elements, className="bg-light border rounded p-3", style={
@@ -3335,8 +3461,8 @@ def update_chat_display(conversation_history, viz_data):
                         "marginRight": "auto"
                     })
                 )
-            elif msg.get("type") == "visualization":
-                # Display visualization
+            elif msg.get("type") == "visualization" and msg.get("component") is not None:
+                # Display visualization only when the button-created component exists
                 chat_elements.append(
                     html.Div([
                         html.Div([
@@ -3368,6 +3494,7 @@ def update_chat_display(conversation_history, viz_data):
                             html.Small(f" at {msg['timestamp']}", className="text-muted ms-2")
                         ], className="d-flex justify-content-between align-items-center mb-1"),
                         html.Div(msg["message"], className="bg-light border rounded p-3", style={
+                            "fontSize": "13px",
                             "maxWidth": "80%",
                             "marginLeft": "0",
                             "marginRight": "auto"
@@ -3386,6 +3513,9 @@ def update_chat_display(conversation_history, viz_data):
     prevent_initial_call=True
 )
 def handle_visualization(btn_clicks, conversation_history, viz_data):
+    if not btn_clicks or not any(btn_clicks):
+        raise PreventUpdate
+
     if not conversation_history or not viz_data:
         raise PreventUpdate
     
@@ -3401,6 +3531,9 @@ def handle_visualization(btn_clicks, conversation_history, viz_data):
     except:
         raise PreventUpdate
     
+    if action not in ['bar', 'line', 'pie', 'table']:
+        raise PreventUpdate
+
     if not viz_key or viz_key not in viz_data:
         raise PreventUpdate
     
@@ -3820,6 +3953,149 @@ def download_csv_chatbot(csv_btn_clicks, viz_data):
         logger.error(f"Error downloading CSV: {str(e)}")
     
     return dash.no_update
+
+# Callback to handle View All button (direct)
+@callback(
+    Output('chatbot-user-input', 'value', allow_duplicate=True),
+    Input({"type": "stands-action", "action": "view_all", "key": ALL}, "n_clicks"),
+    State('chatbot-viz-data-store', 'data'),
+    prevent_initial_call=True
+)
+def handle_view_all_stands(n_clicks, viz_data):
+    """Handle View All button - directly populate input without modal"""
+    if not ctx.triggered or not ctx.triggered[0]['value']:
+        raise PreventUpdate
+
+    button_data = ctx.triggered_id
+    if not isinstance(button_data, dict):
+        raise PreventUpdate
+
+    viz_key = button_data.get('key')
+    
+    # Extract project name from the visualization data context
+    project_name = None
+    if viz_data and viz_key and viz_key in viz_data:
+        data_response = viz_data[viz_key]
+        query_context = data_response.get('query_context', {})
+        project_name = query_context.get('project')
+    
+    if project_name:
+        return f"Show me all the available stands in {project_name} with their sizes and prices"
+    return "Show me all the available stands with their sizes and prices"
+
+# Callback to handle stands action buttons (Filter by Size, Filter by Price)
+@callback(
+    Output('chatbot-filter-modal', 'is_open', allow_duplicate=True),
+    Output('chatbot-filter-modal-filter-type', 'children'),
+    Output('chatbot-filter-modal-project', 'children'),
+    Input({"type": "stands-action", "action": ALL, "key": ALL}, "n_clicks"),
+    State('chatbot-viz-data-store', 'data'),
+    State('chatbot-filter-modal', 'is_open'),
+    prevent_initial_call=True
+)
+def open_stands_filter_modal(n_clicks, viz_data, is_open):
+    """Open the filter modal with appropriate inputs based on the action"""
+    if not ctx.triggered or not ctx.triggered[0]['value']:
+        raise PreventUpdate
+
+    button_data = ctx.triggered_id
+    if not isinstance(button_data, dict):
+        raise PreventUpdate
+
+    action = button_data.get('action')
+    viz_key = button_data.get('key')
+    
+    # Extract project name from the visualization data context
+    project_name = None
+    if viz_data and viz_key and viz_key in viz_data:
+        data_response = viz_data[viz_key]
+        query_context = data_response.get('query_context', {})
+        project_name = query_context.get('project')
+    
+    if action == 'view_all':
+        # For View All, skip modal and just populate input directly
+        raise PreventUpdate
+    
+    # Store filter type and project in hidden divs, return True to open modal
+    return True, action, project_name or ""
+
+# Callback to populate filter group visibility based on filter type
+@callback(
+    Output('chatbot-filter-size-group', 'style'),
+    Output('chatbot-filter-price-group', 'style'),
+    Input('chatbot-filter-modal', 'is_open'),
+    State('chatbot-filter-modal-filter-type', 'children'),
+    prevent_initial_call=True
+)
+def populate_filter_inputs(is_open, filter_type):
+    """Show the correct filter group based on the selected filter type"""
+    if not is_open:
+        return {"display": "none"}, {"display": "none"}
+
+    if filter_type == 'filter_size':
+        return {"display": "block"}, {"display": "none"}
+    elif filter_type == 'filter_price':
+        return {"display": "none"}, {"display": "block"}
+
+    return {"display": "none"}, {"display": "none"}
+
+# Callback to close filter modal
+@callback(
+    Output('chatbot-filter-modal', 'is_open', allow_duplicate=True),
+    Input('chatbot-filter-cancel-btn', 'n_clicks'),
+    State('chatbot-filter-modal', 'is_open'),
+    prevent_initial_call=True
+)
+def close_filter_modal(cancel_clicks, is_open):
+    return False
+
+# Callback to handle filter search button
+@callback(
+    Output('chatbot-user-input', 'value', allow_duplicate=True),
+    Output('chatbot-filter-modal', 'is_open', allow_duplicate=True),
+    Output('chatbot-filter-modal-error', 'children'),
+    Input('chatbot-filter-search-btn', 'n_clicks'),
+    State('chatbot-filter-modal-filter-type', 'children'),
+    State('chatbot-filter-modal-project', 'children'),
+    State('chatbot-filter-size-value', 'value'),
+    State('chatbot-filter-min-price', 'value'),
+    State('chatbot-filter-max-price', 'value'),
+    prevent_initial_call=True
+)
+def handle_filter_search(search_clicks, filter_type, project_name, size_value, min_price, max_price):
+    """Handle the filter search and populate chatbot input with the query"""
+    if not search_clicks:
+        raise PreventUpdate
+    
+    error_msg = ""
+    query = ""
+    
+    if filter_type == 'filter_size':
+        if not size_value or str(size_value).strip() == "":
+            error_msg = "Please enter a stand size"
+            return "", True, error_msg
+        
+        if project_name:
+            query = f"Show available stands in {project_name} with size {size_value}"
+        else:
+            query = f"Show available stands with size {size_value}"
+    
+    elif filter_type == 'filter_price':
+        if min_price is None or max_price is None:
+            error_msg = "Please enter both minimum and maximum prices"
+            return "", True, error_msg
+        
+        if min_price >= max_price:
+            error_msg = "Minimum price must be less than maximum price"
+            return "", True, error_msg
+        
+        if project_name:
+            query = f"Show available stands in {project_name} with price between {min_price} and {max_price}"
+        else:
+            query = f"Show available stands with price between {min_price} and {max_price}"
+    
+    # Close modal and populate input
+    return query, False, ""
 
 # Export the layout
 layout = create_chatbot_layout()

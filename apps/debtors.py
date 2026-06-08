@@ -11,6 +11,7 @@ import dash
 import io
 import base64
 from dateutil.relativedelta import relativedelta
+from apps import cache_utils
 
 # Function to get user-specific database engine
 def get_user_db_engine():
@@ -263,19 +264,7 @@ layout = html.Div([
     dcc.Download(id="ageing-pdf-download"),
     
     dbc.Container([
-        # Header Section
-        dbc.Row([
-            dbc.Col([
-                html.Div([
-                    html.H2([
-                        html.I(className="fas fa-money-bill-wave me-2"),
-                        "Debtors Management"
-                    ], className="fw-bold text-dark mb-0"),
-                    html.P("Track and manage outstanding debts from customers", className="text-muted mt-2 mb-0")
-                ], className="mb-4")
-            ], width=12)
-        ]),
-        
+
         # Filter Section
         dbc.Collapse([
             dbc.Card([
@@ -400,10 +389,10 @@ layout = html.Div([
                     dbc.CardBody([
                         dbc.Row([
                             dbc.Col([
-                                html.Div("Total Debtors", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                html.H3(id="total-debtors", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "18px"}),
+                                html.Div("Total Debtors", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                html.H3(id="total-debtors", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "10px"}),
                                 html.Div([
-                                    html.Small("Number of debtors", className="text-muted me-2", style={"fontSize": "0.7rem"}),
+                                    html.Small("Number of debtors", className="text-muted me-2", style={"fontSize": "7px"}),
                                 ], className="d-flex align-items-center mt-2")
                             ]),
                             dbc.Col([
@@ -414,8 +403,8 @@ layout = html.Div([
                         ], align="center", className="no-gutters")
                     ])
                     ],
-                    className="border shadow-lg h-100 py-2 bg-white",
-                    style={"borderRadius": "0px"}
+                    className="shadow-lg h-100 py-2 bg-white",
+                    style={"borderRadius": "3px", "border-left": "12px solid #4facfe"}
                 )
             ], width=12, md=6, lg=3, className="mb-4"),
             
@@ -426,10 +415,10 @@ layout = html.Div([
                     dbc.CardBody([
                         dbc.Row([
                             dbc.Col([
-                                html.Div("Total Amount Due", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                html.H3(id="total-amount-due", children="$0.00", className="fw-bold text-dark mb-0", style={"fontSize": "18px"}),
+                                html.Div("Total Amount Due", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                html.H3(id="total-amount-due", children="$0.00", className="fw-bold text-dark mb-0", style={"fontSize": "10px"}),
                                 html.Div([
-                                    html.Small("Outstanding balance", className="text-muted me-2", style={"fontSize": "0.7rem"}),
+                                    html.Small("Outstanding balance", className="text-muted me-2", style={"fontSize": "7px"}),
                                 ], className="d-flex align-items-center mt-2")
                             ]),
                             dbc.Col([
@@ -440,8 +429,8 @@ layout = html.Div([
                         ], align="center", className="no-gutters")
                     ])
                     ],
-                    className="border shadow-lg h-100 py-2 bg-white",
-                    style={"borderRadius": "0px"}
+                    className="shadow-lg h-100 py-2 bg-white",
+                    style={"borderRadius": "3px", "border-left": "12px solid #4facfe"}
                 )
             ], width=12, md=6, lg=3, className="mb-4"),
             
@@ -452,10 +441,10 @@ layout = html.Div([
                     dbc.CardBody([
                         dbc.Row([
                             dbc.Col([
-                                html.Div("Average Amount Due", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                html.H3(id="average-amount-due", children="$0.00", className="fw-bold text-dark mb-0", style={"fontSize": "18px"}),
+                                html.Div("Average Amount Due", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                html.H3(id="average-amount-due", children="$0.00", className="fw-bold text-dark mb-0", style={"fontSize": "10px"}),
                                 html.Div([
-                                    html.Small("Per debtor average", className="text-muted me-2", style={"fontSize": "0.7rem"}),
+                                    html.Small("Per debtor average", className="text-muted me-2", style={"fontSize": "7pxrem"}),
                                 ], className="d-flex align-items-center mt-2")
                             ]),
                             dbc.Col([
@@ -466,8 +455,8 @@ layout = html.Div([
                         ], align="center", className="no-gutters")
                     ])
                     ],
-                    className="border shadow-lg h-100 py-2 bg-white",
-                    style={"borderRadius": "0px"}
+                    className="shadow-lg h-100 py-2 bg-white",
+                    style={"borderRadius": "3px", "border-left": "12px solid #4facfe"}
                 )
             ], width=12, md=6, lg=3, className="mb-4"),
             
@@ -478,10 +467,10 @@ layout = html.Div([
                     dbc.CardBody([
                         dbc.Row([
                             dbc.Col([
-                                html.Div("Top Debtor", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                html.H3(id="top-debtor", children="N/A", className="fw-bold text-dark mb-0", style={"fontSize": "15px"}),
+                                html.Div("Top Debtor", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                html.H3(id="top-debtor", children="N/A", className="fw-bold text-dark mb-0", style={"fontSize": "10px"}),
                                 html.Div([
-                                    html.Small("Highest outstanding", className="text-muted me-2", style={"fontSize": "0.7rem"}),
+                                    html.Small("Highest outstanding", className="text-muted me-2", style={"fontSize": "7px"}),
                                 ], className="d-flex align-items-center mt-2")
                             ]),
                             dbc.Col([
@@ -492,8 +481,8 @@ layout = html.Div([
                         ], align="center", className="no-gutters")
                     ])
                     ],
-                    className="border shadow-lg h-100 py-2 bg-white",
-                    style={"borderRadius": "0px"}
+                    className="shadow-lg h-100 py-2 bg-white",
+                    style={"borderRadius": "3px", "border-left": "12px solid #4facfe"}
                 )
             ], width=12, md=6, lg=3, className="mb-4"),
         ], className="mb-4"),
@@ -520,28 +509,8 @@ layout = html.Div([
             ], width=12)
         ]),
         
-        # Charts Row
+        # Chart Row
         dbc.Row([
-            # Months Behind Distribution Chart
-            dbc.Col([
-                dbc.Card([
-                    dbc.CardHeader([
-                        html.Span([
-                            html.I(className="fas fa-chart-bar me-2"),
-                            "Debtors by Months Behind"
-                        ], className="fw-bold")
-                    ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
-                    dbc.CardBody([
-                        dcc.Loading(
-                            type="default",
-                            color="#0F3559",
-                            children=[dcc.Graph(id="months-behind-chart", style={"height": "350px"})],
-                            style={"height": "100%"}
-                        )
-                    ])
-                ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-            ], width=12, lg=6, className="mb-4"),
-            
             # Amount Due Distribution Chart
             dbc.Col([
                 dbc.Card([
@@ -560,7 +529,7 @@ layout = html.Div([
                         )
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-            ], width=12, lg=6, className="mb-4"),
+            ], width=12, className="mb-4"),
         ]),
         
         # Debtors Table Section
@@ -605,6 +574,13 @@ layout = html.Div([
                                 id='debtors-table',
                                 columns=[],
                                 data=[],
+                                virtualization=True,
+                                fixed_rows={'headers': True},
+                                style_table={
+                                    'maxHeight': '600px',
+                                    'overflowY': 'auto',
+                                    'overflowX': 'auto'
+                                },
                                 style_cell={
                                     'textAlign': 'left',
                                     'padding': '10px',
@@ -689,6 +665,13 @@ layout = html.Div([
                                     id='ageing-analyses-table',
                                     columns=[],
                                     data=[],
+                                    virtualization=True,
+                                    fixed_rows={'headers': True},
+                                    style_table={
+                                        'maxHeight': '600px',
+                                        'overflowY': 'auto',
+                                        'overflowX': 'auto'
+                                    },
                                     style_cell={
                                         'textAlign': 'left',
                                         'padding': '10px',
@@ -725,7 +708,7 @@ layout = html.Div([
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
             ], width=12, className="mb-4")
         ])
-    ], className="mt-4", fluid=True, style={"paddingTop": "20px"}),
+    ], className="mt-1", fluid=True, style={"paddingTop": "20px"}),
 ])
 
 # Toggle filter section callback
@@ -747,7 +730,6 @@ def toggle_debtors_filter(filter_data, is_open):
      Output("average-amount-due", "children"),
      Output("top-debtor", "children"),
      Output("debtors-distribution-chart", "figure"),
-     Output("months-behind-chart", "figure"),
      Output("amount-distribution-chart", "figure"),
      Output("debtors-tables-container", "children"),
      Output("debtors-table", "columns"),
@@ -777,7 +759,7 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
         # Return empty figures and data
         empty_fig = go.Figure()
         empty_fig.update_layout(title="No Data - Please Connect to Database")
-        return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, empty_fig, [], [], [], {}, "", "", [{'label':'All','value':'All'}], 'All']
+        return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, [], [], [], {}, "", "", "", "", [{'label':'All','value':'All'}], 'All', [], []]
     
     try:
         # Convert dates to proper format - default to all-time records
@@ -826,7 +808,15 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
         ORDER BY d.amount_due DESC
         """
         
-        df = pd.read_sql(query, engine, params=(start_date, end_date, min_amount))
+        # Attempt to use cached debtors dataframe for default parameters to speed up load
+        user_id = session.get('user_id')
+        try:
+            is_default_params = (str(start_date).startswith('1900') or start_date in (None, '')) and (min_amount == 0) and (not project_filter or project_filter == 'All') and (not balance_filter or balance_filter == 'All')
+        except Exception:
+            is_default_params = False
+
+        cache_key = 'debtors_default' if user_id and is_default_params else None
+        df = cache_utils.cached_read_sql(session.get('user_id'), engine, query, params=(start_date, end_date, min_amount), cache_key=cache_key)
 
         # Ensure ageing balances are present — if all zero/missing, try fetching from ageing_analyses separately
         try:
@@ -850,7 +840,7 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
                         placeholders = ','.join(['%s'] * len(ids))
                         aa_query = f"SELECT customer_account_id, bal_120_plus, bal_120, bal_90, bal_60, bal_30 FROM ageing_analyses WHERE customer_account_id IN ({placeholders})"
                         try:
-                            aa_df = pd.read_sql(aa_query, engine, params=tuple(ids))
+                            aa_df = cache_utils.cached_read_sql(session.get('user_id'), engine, aa_query, params=tuple(ids))
                             if not aa_df.empty:
                                 # Ensure ageing values are numeric
                                 for col in ageing_cols:
@@ -915,7 +905,7 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
             # Return empty values
             empty_fig = go.Figure()
             empty_fig.update_layout(title="No Debtors Found for Selected Period")
-            return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, empty_fig, [], [], [], {}, "", "", [{'label':'All','value':'All'}], 'All']
+            return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, [], [], [], {}, "", "", "", "", [{'label':'All','value':'All'}], 'All', [], []]
         
         # Calculate metrics
         total_debtors = len(df)
@@ -923,28 +913,6 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
         average_amount_due = total_amount_due / total_debtors if total_debtors > 0 else 0
         top_debtor_name = df.iloc[0]['account_name'] if not df.empty else "N/A"
         top_debtor_amount = df.iloc[0]['amount_due'] if not df.empty else 0
-        
-        # Create months behind distribution chart
-        months_behind_counts = df['months_behind'].value_counts().sort_index()
-        months_fig = go.Figure(data=[
-            go.Bar(
-                x=months_behind_counts.index,
-                y=months_behind_counts.values,
-                marker_color="#0CBF3C",
-                text=months_behind_counts.values,
-                textposition='auto'
-            )
-        ])
-        months_fig.update_layout(
-            title="Distribution of Debtors by Months Behind",
-            xaxis_title="Months Behind",
-            yaxis_title="Number of Debtors",
-            hovermode='x unified',
-            margin=dict(l=40, r=40, t=40, b=40),
-            plot_bgcolor='rgba(0,0,0,0)',
-            paper_bgcolor='white',
-            font=dict(size=11)
-        )
         
         # Create status distribution chart (pie) for debtors in selected period
         status_counts = df['status'].fillna('Unknown').value_counts()
@@ -1041,9 +1009,10 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
 
         data = df_display.to_dict('records')
 
-        # Generate download links
+        # Generate download links (CSV generated now; PDF generation is expensive so defer to on-demand download)
         csv_href = generate_csv_download(df_display)
-        pdf_href = generate_pdf_download(df_display)
+        # Avoid generating PDF here to prevent blocking the main callback (generate on-demand in download callback)
+        pdf_href = ""
         
         # Store original data for downloads
         store_data = {
@@ -1130,26 +1099,37 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
 
         # Fetch ageing_analyses data independently (not filtered)
         try:
-            ageing_query = """
-            SELECT 
-                aa.id,
-                aa.customer_account_id AS customer_id,
-                ca.account_name,
-                ca.registration_date,
-                aa.bal_120_plus,
-                aa.bal_120,
-                aa.bal_90,
-                aa.bal_60,
-                aa.bal_30,
-                ca.stand_id,
-                aa.debtors_balance
-            FROM ageing_analyses aa
-            LEFT JOIN customer_accounts ca ON aa.customer_account_id = ca.id
-            WHERE aa.debtors_balance != 0 AND aa.debtors_balance IS NOT NULL
+            # Prefer cached ageing_analyses when available
+            ageing_df = None
+            try:
+                if session.get('user_id'):
+                    cached_ageing = cache_utils.get_cache(session.get('user_id'), 'ageing_analyses')
+                    if cached_ageing is not None and isinstance(cached_ageing, pd.DataFrame):
+                        ageing_df = cached_ageing.copy()
+            except Exception:
+                ageing_df = None
 
-            ORDER BY aa.debtors_balance DESC
-            """
-            ageing_df = pd.read_sql(ageing_query, engine)
+            if ageing_df is None:
+                ageing_query = """
+                SELECT 
+                    aa.id,
+                    aa.customer_account_id AS customer_id,
+                    ca.account_name,
+                    ca.registration_date,
+                    aa.bal_120_plus,
+                    aa.bal_120,
+                    aa.bal_90,
+                    aa.bal_60,
+                    aa.bal_30,
+                    ca.stand_id,
+                    aa.debtors_balance
+                FROM ageing_analyses aa
+                LEFT JOIN customer_accounts ca ON aa.customer_account_id = ca.id
+                WHERE aa.debtors_balance != 0 AND aa.debtors_balance IS NOT NULL
+
+                ORDER BY aa.debtors_balance DESC
+                """
+                ageing_df = cache_utils.cached_read_sql(session.get('user_id'), engine, ageing_query, cache_key='ageing_analyses_default')
             
             # Deduplicate: for rows with same customer_id and debtors_balance, keep the one with most ageing balance data
             if not ageing_df.empty:
@@ -1228,16 +1208,13 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
             ageing_csv_href = ""
             ageing_pdf_href = ""
             if 'ageing_df' in locals() and isinstance(ageing_df, pd.DataFrame) and not ageing_df.empty:
-                # Use the formatted ageing_df (which has currency strings) for CSV/PDF exports
+                # Use the formatted ageing_df (which has currency strings) for CSV export
                 try:
                     ageing_csv_href = generate_csv_download(ageing_df)
                 except Exception:
                     ageing_csv_href = ""
-                try:
-                    ageing_pdf_href = generate_pdf_download(ageing_df)
-                except Exception:
-                    
-                    ageing_pdf_href = ""
+                # Defer PDF generation to the download callback to avoid slowing page load
+                ageing_pdf_href = ""
         except Exception:
             ageing_csv_href = ""
             ageing_pdf_href = ""
@@ -1248,7 +1225,6 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
             f"${average_amount_due:,.2f}",
             f"{top_debtor_name} (${top_debtor_amount:,.2f})",
             distribution_fig,
-            months_fig,
             amount_fig,
             container_children,
             columns_for_table,
@@ -1268,7 +1244,7 @@ def update_debtors_data(n_clicks, start_date, end_date, min_amount, project_filt
         print(f"Error updating debtors data: {e}")
         empty_fig = go.Figure()
         empty_fig.update_layout(title=f"Error: {str(e)}")
-        return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, empty_fig, [], [], [], {}, "", "", [{'label':'All','value':'All'}], 'All', [], []]
+        return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, [], [], [], {}, "", "", "", "", [{'label':'All','value':'All'}], 'All', [], []]
     finally:
         if engine:
             engine.dispose()
@@ -1602,69 +1578,3 @@ def download_ageing_pdf(n_clicks, ageing_data):
         print(f"Error downloading Ageing PDF: {e}")
         return None
 
-# Preload callback to trigger data loading when page loads
-# Preload callback to trigger data loading when page loads
-@callback(
-    Output("debtors-preload-store", "data"),
-    Input("debtors-start-date", "id"),
-    prevent_initial_call=False
-)
-def preload_debtors_data(_):
-    """Preload all-time debtors and ageing data when the page first loads"""
-    try:
-        # Get the engine and preload data
-        engine = get_user_db_engine()
-        if engine:
-            # Preload debtors data for all time
-            query = """
-            SELECT 
-                d.id,
-                d.debtors_balance,
-                d.amount_due,
-                d.account_balance,
-                d.amount_paid,
-                d.months_behind,
-                d.status,
-                d.project_id,
-                ca.customer_id,
-                ca.account_name,
-                ca.contract_start_date,
-                ca.contract_end_date,
-                ca.stand_id,
-                ca.stand_size,
-                ca.registration_date,
-                p.name AS project_name,
-                aa.bal_120_plus,
-                aa.bal_120,
-                aa.bal_90,
-                aa.bal_60,
-                aa.bal_30
-            FROM debtors d
-            INNER JOIN customer_accounts ca ON d.customer_account_id = ca.customer_id
-            LEFT JOIN projects p ON d.project_id = p.id
-            LEFT JOIN ageing_analyses aa ON d.customer_account_id = aa.customer_account_id
-            WHERE d.amount_due > 0
-            ORDER BY d.amount_due DESC
-            LIMIT 10000
-            """
-            df = pd.read_sql(query, engine)
-            print(f"[PRELOAD] Loaded {len(df)} debtors records into memory")
-            
-            # Also preload ageing data
-            ageing_query = """
-            SELECT 
-                aa.id,
-                aa.customer_account_id,
-                ca.account_name,
-                aa.debtors_balance
-            FROM ageing_analyses aa
-            LEFT JOIN customer_accounts ca ON aa.customer_account_id = ca.id
-            WHERE aa.debtors_balance != 0 AND aa.debtors_balance IS NOT NULL
-            LIMIT 10000
-            """
-            aa_df = pd.read_sql(ageing_query, engine)
-            print(f"[PRELOAD] Loaded {len(aa_df)} ageing records into memory")
-    except Exception as e:
-        print(f"[PRELOAD] Error preloading data: {e}")
-    
-    return {'loaded': True}

@@ -12,6 +12,7 @@ dash-iconify==0.1.2
 dash_auth==2.3.0
 dash_mantine_components==2.4.1
 Flask==3.1.2
+Flask-Caching==2.0.0
 fonttools==4.61.1
 greenlet==3.3.0
 gunicorn==21.2.0

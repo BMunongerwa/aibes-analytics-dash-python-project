@@ -1,8 +1,3 @@
-"""
-Auto-update module for AIBES Dashboard
-Handles version checking and application updates
-"""
-
 import os
 import json
 import shutil

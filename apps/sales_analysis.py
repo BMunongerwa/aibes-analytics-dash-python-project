@@ -3,6 +3,7 @@ from dash import html, dcc, Input, Output, callback, ctx, State, dash_table
 from flask import session
 from sqlalchemy import create_engine
 import pandas as pd
+from apps import cache_utils
 import plotly.graph_objs as go
 import datetime
 import calendar
@@ -184,10 +185,10 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Total Sales", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="total-sales", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "18px"}),
+                                        html.Div("Total Sales", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                        html.H3(id="total-sales", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small("Combined sales value",className="text-muted me-2", style={"fontSize": "0.7rem"}),        
+                                            html.Small("Combined sales value",className="text-muted me-2", style={"fontSize": "7px"}),        
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                     dbc.Col([
@@ -198,8 +199,8 @@ layout = html.Div([
                                     ], width="auto")
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className="shadow-lg h-100 py-2 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),
@@ -210,10 +211,10 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Total Stands Sold", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="total-stands-sold", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "18px"}),
+                                        html.Div("Total Stands Sold", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                        html.H3(id="total-stands-sold", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small("Number of stands sold",className="text-muted me-2", style={"fontSize": "0.7rem"}),        
+                                            html.Small("Number of stands sold",className="text-muted me-2", style={"fontSize": "7px"}),        
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                     dbc.Col([
@@ -224,8 +225,8 @@ layout = html.Div([
                                     ], width="auto")
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className="shadow-lg h-100 py-2 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),
@@ -236,10 +237,10 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Average Sale Value", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="average-sale-value", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "18px"}),
+                                        html.Div("Average Sale Value", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                        html.H3(id="average-sale-value", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small("Per stand average",className="text-muted me-2", style={"fontSize": "0.7rem"}),        
+                                            html.Small("Per stand average",className="text-muted me-2", style={"fontSize": "7px"}),        
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                     dbc.Col([
@@ -250,8 +251,8 @@ layout = html.Div([
                                     ], width="auto")
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className="shadow-lg h-100 py-2 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),
@@ -262,10 +263,10 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Top Agent", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="top-agent", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "18px"}),
+                                        html.Div("Top Agent", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                        html.H3(id="top-agent", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "10px"}),
                                         html.Div([
-                                            html.Small("Highest performing agent",className="text-muted me-2", style={"fontSize": "0.7rem"}),        
+                                            html.Small("Highest performing agent",className="text-muted me-2", style={"fontSize": "7px"}),        
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                     dbc.Col([
@@ -276,34 +277,32 @@ layout = html.Div([
                                     ], width="auto")
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className="shadow-lg h-100 py-2 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),
-        ], className="mb-4"),
+        ], className="mb-1"),
         
         # Charts Row
         dbc.Row([
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        dcc.Graph(id="project-sales-chart", style={"height": "600px"})
+                        dcc.Graph(id="project-sales-chart", style={"height": "340px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-            ], width=12, lg=12),           
-        ]),
-        dbc.Row([
+            ], width=12, md=6, lg=6, className="mb-4"),
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        dcc.Graph(id="agent-sales-chart", style={"height": "450px"})
+                        dcc.Graph(id="agent-sales-chart", style={"height": "360px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-            ], width=12, lg=12)            
+            ], width=12, md=6, lg=6, className="mb-4")
         ]),
         
-        # Sales by Project Phases Chart
+        # Sales by Project Phases and Payments Distribution
         dbc.Row([
             dbc.Col([
                 dbc.Card([
@@ -314,14 +313,10 @@ layout = html.Div([
                         ], className="fw-bold")
                     ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
                     dbc.CardBody([
-                        dcc.Graph(id="project-phases-chart", style={"height": "400px"})
+                        dcc.Graph(id="project-phases-chart", style={"height": "340px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-            ], width=12, lg=12)            
-        ]),
-        
-        # Deposits and Installments Chart
-        dbc.Row([
+            ], width=12, md=6, lg=6, className="mb-4"),
             dbc.Col([
                 dbc.Card([
                     dbc.CardHeader([
@@ -345,14 +340,13 @@ layout = html.Div([
                         ], className="d-flex align-items-center w-100")
                     ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
                     dbc.CardBody([
-                        html.Div(id="deposits-installments-content", style={"minHeight": "350px", "paddingBottom": "10px"})
+                        html.Div(id="deposits-installments-content", style={"minHeight": "320px", "paddingBottom": "10px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-            ], width=12, lg=12),
-            
+            ], width=12, md=6, lg=6, className="mb-4")
         ]),
         
-        # Collections by Period Chart
+        # Collections and Targets Comparison
         dbc.Row([
             dbc.Col([
                 dbc.Card([
@@ -363,21 +357,17 @@ layout = html.Div([
                         ], className="fw-bold")
                     ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
                     dbc.CardBody([
-                        dcc.Graph(id="collections-chart", style={"height": "400px"})
+                        dcc.Graph(id="collections-chart", style={"height": "340px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-            ], width=12, lg=12),
-            
-        ]),
-        dbc.Row([
-            # Sales Targets vs Achieved Chart
+            ], width=12, md=6, lg=6, className="mb-4"),
             dbc.Col([
                 dbc.Card([
                     dbc.CardBody([
-                        dcc.Graph(id="targets-vs-achieved-chart", style={"height": "600px"})
+                        dcc.Graph(id="targets-vs-achieved-chart", style={"height": "420px"})
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-            ], width=12, lg=12)            
+            ], width=12, md=6, lg=6, className="mb-4")
         ])
     ], className="mt-4", fluid=True, style={"paddingTop": "20px"}),
     
@@ -653,7 +643,10 @@ def update_total_sales_modal(n_clicks, selected_year, selected_month, selected_w
         FROM customer_accounts ca
         {where_clause}
         """
-        current_df = pd.read_sql(current_query, engine)
+        try:
+            current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query, params=None, timeout=600)
+        except Exception:
+            current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_sales = float(current_df.iloc[0]['total_sales']) if not current_df.empty and current_df.iloc[0]['total_sales'] else 0
         current_stands = int(current_df.iloc[0]['total_stands']) if not current_df.empty and current_df.iloc[0]['total_stands'] else 0
         
@@ -663,7 +656,10 @@ def update_total_sales_modal(n_clicks, selected_year, selected_month, selected_w
         FROM customer_accounts ca
         {prev_where_clause}
         """
-        prev_df = pd.read_sql(prev_query, engine)
+        try:
+            prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query, params=None, timeout=600)
+        except Exception:
+            prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_sales = float(prev_df.iloc[0]['total_sales']) if not prev_df.empty and prev_df.iloc[0]['total_sales'] else 0
         prev_stands = int(prev_df.iloc[0]['total_stands']) if not prev_df.empty and prev_df.iloc[0]['total_stands'] else 0
         
@@ -673,7 +669,10 @@ def update_total_sales_modal(n_clicks, selected_year, selected_month, selected_w
         FROM customer_accounts ca
         {prev_year_where_clause}
         """
-        prev_year_df = pd.read_sql(prev_year_query, engine)
+        try:
+            prev_year_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_year_query, params=None, timeout=600)
+        except Exception:
+            prev_year_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_year_query)
         prev_year_sales = float(prev_year_df.iloc[0]['total_sales']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_sales'] else 0
         prev_year_stands = int(prev_year_df.iloc[0]['total_stands']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_stands'] else 0
         
@@ -833,7 +832,7 @@ def update_total_stands_modal(n_clicks, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {where_clause}
         """
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_stands = int(current_df.iloc[0]['total_stands']) if not current_df.empty and current_df.iloc[0]['total_stands'] else 0
         
         # Get previous period data
@@ -842,7 +841,7 @@ def update_total_stands_modal(n_clicks, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {prev_where_clause}
         """
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_stands = int(prev_df.iloc[0]['total_stands']) if not prev_df.empty and prev_df.iloc[0]['total_stands'] else 0
         
         # Get previous year data
@@ -851,7 +850,7 @@ def update_total_stands_modal(n_clicks, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {prev_year_where_clause}
         """
-        prev_year_df = pd.read_sql(prev_year_query, engine)
+        prev_year_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_year_query)
         prev_year_stands = int(prev_year_df.iloc[0]['total_stands']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_stands'] else 0
         
         # Calculate changes and percentages
@@ -1010,7 +1009,7 @@ def update_average_sale_modal(n_clicks, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {where_clause}
         """
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_sales = float(current_df.iloc[0]['total_sales']) if not current_df.empty and current_df.iloc[0]['total_sales'] else 0
         current_stands = int(current_df.iloc[0]['total_stands']) if not current_df.empty and current_df.iloc[0]['total_stands'] else 0
         current_average = current_sales / current_stands if current_stands > 0 else 0
@@ -1021,7 +1020,7 @@ def update_average_sale_modal(n_clicks, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {prev_where_clause}
         """
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_sales = float(prev_df.iloc[0]['total_sales']) if not prev_df.empty and prev_df.iloc[0]['total_sales'] else 0
         prev_stands = int(prev_df.iloc[0]['total_stands']) if not prev_df.empty and prev_df.iloc[0]['total_stands'] else 0
         prev_average = prev_sales / prev_stands if prev_stands > 0 else 0
@@ -1032,7 +1031,7 @@ def update_average_sale_modal(n_clicks, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {prev_year_where_clause}
         """
-        prev_year_df = pd.read_sql(prev_year_query, engine)
+        prev_year_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_year_query)
         prev_year_sales = float(prev_year_df.iloc[0]['total_sales']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_sales'] else 0
         prev_year_stands = int(prev_year_df.iloc[0]['total_stands']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_stands'] else 0
         prev_year_average = prev_year_sales / prev_year_stands if prev_year_stands > 0 else 0
@@ -1199,7 +1198,7 @@ def update_top_agent_modal(n_clicks, selected_year, selected_month, selected_wee
         ORDER BY total_sales DESC
         LIMIT 1
         """
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         if not current_df.empty:
             current_agent = str(current_df.iloc[0]['agent_name']) if current_df.iloc[0]['agent_name'] else "Unknown"
             current_sales = float(current_df.iloc[0]['total_sales']) if current_df.iloc[0]['total_sales'] else 0
@@ -1221,7 +1220,7 @@ def update_top_agent_modal(n_clicks, selected_year, selected_month, selected_wee
         ORDER BY total_sales DESC
         LIMIT 1
         """
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         if not prev_df.empty:
             prev_agent = str(prev_df.iloc[0]['agent_name']) if prev_df.iloc[0]['agent_name'] else "Unknown"
             prev_sales = float(prev_df.iloc[0]['total_sales']) if prev_df.iloc[0]['total_sales'] else 0
@@ -1243,7 +1242,7 @@ def update_top_agent_modal(n_clicks, selected_year, selected_month, selected_wee
         ORDER BY total_sales DESC
         LIMIT 1
         """
-        prev_year_df = pd.read_sql(prev_year_query, engine)
+        prev_year_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_year_query)
         if not prev_year_df.empty:
             prev_year_agent = str(prev_year_df.iloc[0]['agent_name']) if prev_year_df.iloc[0]['agent_name'] else "Unknown"
             prev_year_sales = float(prev_year_df.iloc[0]['total_sales']) if prev_year_df.iloc[0]['total_sales'] else 0
@@ -1324,7 +1323,10 @@ def update_project_sales_modal(clickData, selected_year, selected_month, selecte
         
         # Get project ID
         project_query = f"SELECT id FROM Projects WHERE name = '{project_name}'"
-        project_df = pd.read_sql(project_query, engine)
+        try:
+            project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_query, params=None, timeout=600)
+        except Exception:
+            project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_query)
         if project_df.empty:
             return "Project not found"
         project_id = project_df.iloc[0]['id']
@@ -1373,7 +1375,7 @@ def update_project_sales_modal(clickData, selected_year, selected_month, selecte
         FROM customer_accounts ca
         {where_clause}
         """
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_sales = float(current_df.iloc[0]['total_sales']) if not current_df.empty and current_df.iloc[0]['total_sales'] else 0
         current_stands = int(current_df.iloc[0]['total_stands']) if not current_df.empty and current_df.iloc[0]['total_stands'] else 0
         
@@ -1383,7 +1385,7 @@ def update_project_sales_modal(clickData, selected_year, selected_month, selecte
         FROM customer_accounts ca
         {prev_where_clause}
         """
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_sales = float(prev_df.iloc[0]['total_sales']) if not prev_df.empty and prev_df.iloc[0]['total_sales'] else 0
         prev_stands = int(prev_df.iloc[0]['total_stands']) if not prev_df.empty and prev_df.iloc[0]['total_stands'] else 0
         
@@ -1393,7 +1395,7 @@ def update_project_sales_modal(clickData, selected_year, selected_month, selecte
         FROM customer_accounts ca
         {prev_year_where_clause}
         """
-        prev_year_df = pd.read_sql(prev_year_query, engine)
+        prev_year_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_year_query)
         prev_year_sales = float(prev_year_df.iloc[0]['total_sales']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_sales'] else 0
         prev_year_stands = int(prev_year_df.iloc[0]['total_stands']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_stands'] else 0
         
@@ -1549,7 +1551,7 @@ def update_agent_sales_modal(clickData, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {where_clause}
         """
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_sales = float(current_df.iloc[0]['total_sales']) if not current_df.empty and current_df.iloc[0]['total_sales'] else 0
         current_stands = int(current_df.iloc[0]['total_stands']) if not current_df.empty and current_df.iloc[0]['total_stands'] else 0
         
@@ -1559,7 +1561,7 @@ def update_agent_sales_modal(clickData, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {prev_where_clause}
         """
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_sales = float(prev_df.iloc[0]['total_sales']) if not prev_df.empty and prev_df.iloc[0]['total_sales'] else 0
         prev_stands = int(prev_df.iloc[0]['total_stands']) if not prev_df.empty and prev_df.iloc[0]['total_stands'] else 0
         
@@ -1569,7 +1571,7 @@ def update_agent_sales_modal(clickData, selected_year, selected_month, selected_
         FROM customer_accounts ca
         {prev_year_where_clause}
         """
-        prev_year_df = pd.read_sql(prev_year_query, engine)
+        prev_year_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_year_query)
         prev_year_sales = float(prev_year_df.iloc[0]['total_sales']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_sales'] else 0
         prev_year_stands = int(prev_year_df.iloc[0]['total_stands']) if not prev_year_df.empty and prev_year_df.iloc[0]['total_stands'] else 0
         
@@ -1680,7 +1682,10 @@ def update_targets_achieved_modal(clickData, selected_year, selected_month, sele
         
         # Get project ID
         project_query = f"SELECT id FROM Projects WHERE name = '{project_name}'"
-        project_df = pd.read_sql(project_query, engine)
+        try:
+            project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_query, params=None, timeout=600)
+        except Exception:
+            project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_query)
         if project_df.empty:
             return "Project not found"
         project_id = project_df.iloc[0]['id']
@@ -1710,7 +1715,10 @@ def update_targets_achieved_modal(clickData, selected_year, selected_month, sele
         FROM customer_accounts ca
         {where_clause}
         """
-        actual_sales_df = pd.read_sql(actual_sales_query, engine)
+        try:
+            actual_sales_df = cache_utils.cached_read_sql(session.get('user_id'), engine, actual_sales_query, params=None, timeout=600)
+        except Exception:
+            actual_sales_df = cache_utils.cached_read_sql(session.get('user_id'), engine, actual_sales_query)
         if not actual_sales_df.empty:
             actual_sales = float(actual_sales_df.iloc[0]['total_sales']) if actual_sales_df.iloc[0]['total_sales'] else 0
             actual_stands = int(actual_sales_df.iloc[0]['stands_sold']) if actual_sales_df.iloc[0]['stands_sold'] else 0
@@ -1901,7 +1909,10 @@ def get_project_targets(engine, target_type, target_year, target_month=None, tar
             """
             params = (target_type, target_year, target_month, target_week)
         
-        project_targets_df = pd.read_sql(project_targets_query, engine, params=params)
+        try:
+            project_targets_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_targets_query, params=params, timeout=600)
+        except Exception:
+            project_targets_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_targets_query, params=params)
         return project_targets_df
     except Exception as e:
         print(f"Error getting project targets: {e}")
@@ -2006,7 +2017,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
         FROM customer_accounts ca
         {where_clause} AND sale_type_id != 3
         """
-        total_df = pd.read_sql(total_sales_query, engine)
+        total_df = cache_utils.cached_read_sql(session.get('user_id'), engine, total_sales_query)
         total_sales = float(total_df.iloc[0]['total_sales']) if not total_df.empty and not pd.isna(total_df.iloc[0]['total_sales']) else 0
         total_stands = int(total_df.iloc[0]['total_stands']) if not total_df.empty and not pd.isna(total_df.iloc[0]['total_stands']) else 0
         formatted_total_sales = f"${total_sales:,.2f}" if total_sales else "$0.00"
@@ -2026,7 +2037,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
         ORDER BY total_sales DESC
         LIMIT 1
         """
-        top_agent_df = pd.read_sql(top_agent_query, engine)
+        top_agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, top_agent_query)
         top_agent_name = str(top_agent_df.iloc[0]['agent_name']) if not top_agent_df.empty and top_agent_df.iloc[0]['agent_name'] else "N/A"
         
         # PROJECT SALES COMPARISON CHART - Using customer_accounts table
@@ -2041,7 +2052,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
         GROUP BY p.id, p.name
         ORDER BY total_sales DESC
         """
-        project_df = pd.read_sql(project_sales_query, engine)
+        project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_sales_query)
         
         if not project_df.empty:
             # Create grouped bar chart for project comparison
@@ -2084,7 +2095,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 hovermode='closest',
                 barmode='group',
                 template='plotly_white',
-                height=600
+                height=400
             )
         else:
             project_fig = go.Figure()
@@ -2102,7 +2113,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
         ORDER BY total_sales DESC
         LIMIT 10
         """
-        agent_df = pd.read_sql(agent_sales_query, engine)
+        agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, agent_sales_query)
         
         if not agent_df.empty:
             # Create bar chart for agent comparison
@@ -2180,7 +2191,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 GROUP BY cc.name, ca.class_category_id
                 ORDER BY cc.name
                 """
-            phases_df = pd.read_sql(phases_query, engine)
+            phases_df = cache_utils.cached_read_sql(session.get('user_id'), engine, phases_query)
         
         phases_fig = go.Figure()
         if not phases_df.empty:
@@ -2251,7 +2262,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
         GROUP BY p.id, p.name
         ORDER BY p.name
         """
-        actual_sales_df = pd.read_sql(actual_sales_query, engine)
+        actual_sales_df = cache_utils.cached_read_sql(session.get('user_id'), engine, actual_sales_query)
         
         if not actual_sales_df.empty:
             # Merge actual sales with project targets
@@ -2316,7 +2327,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 xaxis_tickangle=-45,
                 template='plotly_white',
                 hovermode='x unified',
-                height=600
+                height=400
             )
         else:
             targets_fig = go.Figure()
@@ -2341,7 +2352,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                     DAY(t.transaction_date) AS day,
                     SUM(t.amount) AS total_collected
                 FROM transactions t
-                INNER JOIN customer_accounts ca ON t.customer_account_id = ca.customer_id
+                INNER JOIN customer_accounts ca ON t.customer_account_id = ca.id
                 WHERE DAY(t.transaction_date) BETWEEN {start_day} AND {end_day} AND t.deleted = 0 AND t.transaction_type_id = 3 AND t.suspense = 1 AND t.posted = 0
                 AND MONTH(t.transaction_date) = {selected_month}
                 AND YEAR(t.transaction_date) = {selected_year}
@@ -2350,7 +2361,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 ORDER BY day
                 """
                 
-                collections_df = pd.read_sql(collections_query, engine)
+                collections_df = cache_utils.cached_read_sql(session.get('user_id'), engine, collections_query)
                 if not collections_df.empty:
                     period_type = "Day"
                     x_labels = [f"Day {int(day)}" for day in collections_df['day']]
@@ -2367,7 +2378,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                     CEIL(DAY(t.transaction_date) / {days_per_week}) AS week_num,
                     SUM(t.amount) AS total_collected
                 FROM transactions t
-                INNER JOIN customer_accounts ca ON t.customer_account_id = ca.customer_id
+                INNER JOIN customer_accounts ca ON t.customer_account_id = ca.id
                 WHERE MONTH(t.transaction_date) = {selected_month} AND t.deleted = 0 AND t.transaction_type_id = 3 AND t.suspense = 1 AND t.posted = 0
                 AND YEAR(t.transaction_date) = {selected_year}
                 AND t.deleted = 0 {project_filter}
@@ -2375,7 +2386,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 ORDER BY week_num
                 """
                 
-                collections_df = pd.read_sql(collections_query, engine)
+                collections_df = cache_utils.cached_read_sql(session.get('user_id'), engine, collections_query)
                 if not collections_df.empty:
                     period_type = "Week"
                     x_labels = [f"Week {int(week)}" for week in collections_df['week_num']]
@@ -2389,14 +2400,14 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                     MONTH(t.transaction_date) AS month_num,
                     SUM(t.amount) AS total_collected
                 FROM transactions t
-                INNER JOIN customer_accounts ca ON t.customer_account_id = ca.customer_id
+                INNER JOIN customer_accounts ca ON t.customer_account_id = ca.id
                 WHERE YEAR(t.transaction_date) = {selected_year} AND t.deleted = 0 AND t.transaction_type_id = 3 AND t.suspense = 1 AND t.posted = 0
                 AND t.deleted = 0 {project_filter} 
                 GROUP BY MONTH(t.transaction_date)
                 ORDER BY month_num
                 """
                 
-                collections_df = pd.read_sql(collections_query, engine)
+                collections_df = cache_utils.cached_read_sql(session.get('user_id'), engine, collections_query)
                 if not collections_df.empty:
                     period_type = "Month"
                     month_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -2485,7 +2496,7 @@ def populate_projects(n_clicks, selected_year, selected_month, selected_week):
         WHERE {date_condition} AND ca.deleted = 0
         ORDER BY p.name
         """
-        projects_df = pd.read_sql(query, engine)
+        projects_df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         
         options = [{'label': 'All Projects', 'value': 'all'}]
         for _, row in projects_df.iterrows():
@@ -2579,7 +2590,7 @@ def render_deposits_content(view_type, n_clicks, selected_year, selected_month, 
         FROM customer_accounts ca
         WHERE {date_condition} AND ca.deleted = 0 {project_filter}
         """
-        deposit_df = pd.read_sql(deposit_query, engine)
+        deposit_df = cache_utils.cached_read_sql(session.get('user_id'), engine, deposit_query)
         total_deposit = float(deposit_df.iloc[0]['total_deposit']) if not deposit_df.empty and not pd.isna(deposit_df.iloc[0]['total_deposit']) else 0
         
         # Get total installments from customer_account_invoices
@@ -2587,7 +2598,7 @@ def render_deposits_content(view_type, n_clicks, selected_year, selected_month, 
             installment_query = f"""
             SELECT SUM(cai.amount) AS total_installment
             FROM customer_account_invoices cai
-            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.customer_id
+            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
             WHERE DAY(cai.transaction_date) BETWEEN {start_day} AND {end_day} 
             AND MONTH(cai.transaction_date) = {selected_month}
             AND YEAR(cai.transaction_date) = {selected_year}
@@ -2597,7 +2608,7 @@ def render_deposits_content(view_type, n_clicks, selected_year, selected_month, 
             installment_query = f"""
             SELECT SUM(cai.amount) AS total_installment
             FROM customer_account_invoices cai
-            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.customer_id
+            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
             WHERE YEAR(cai.transaction_date) = {selected_year}
             AND MONTH(cai.transaction_date) = {selected_month}
             AND cai.description = 'Instalment' AND cai.deleted = 0 {project_filter}
@@ -2606,11 +2617,11 @@ def render_deposits_content(view_type, n_clicks, selected_year, selected_month, 
             installment_query = f"""
             SELECT SUM(cai.amount) AS total_installment
             FROM customer_account_invoices cai
-            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.customer_id
+            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
             WHERE YEAR(cai.transaction_date) = {selected_year}
             AND cai.description = 'Instalment' AND cai.deleted = 0 {project_filter}
             """
-        installment_df = pd.read_sql(installment_query, engine)
+        installment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, installment_query)
         total_installment = float(installment_df.iloc[0]['total_installment']) if not installment_df.empty and not pd.isna(installment_df.iloc[0]['total_installment']) else 0
         
         pie_data = [total_deposit, total_installment]
@@ -2734,7 +2745,7 @@ def download_csv_report(n_clicks, selected_year, selected_month, selected_week, 
         WHERE {date_condition} AND ca.deleted = 0 AND ca.sale_type_id != 3 {project_filter}
         ORDER BY p.name, ca.registration_date
         """
-        sales_df = pd.read_sql(sales_query, engine)
+        sales_df = cache_utils.cached_read_sql(session.get('user_id'), engine, sales_query)
         
         # Get payment data
         payment_query = f"""
@@ -2745,14 +2756,14 @@ def download_csv_report(n_clicks, selected_year, selected_month, selected_week, 
             cai.description,
             cai.amount
         FROM customer_account_invoices cai
-        INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.customer_id
+        INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
         INNER JOIN Projects p ON ca.project_id = p.id
         WHERE YEAR(cai.transaction_date) = {selected_year}
         AND (MONTH(cai.transaction_date) = {selected_month} OR {selected_month} = 0)
         AND cai.deleted = 0 {project_filter}
         ORDER BY p.name, cai.transaction_date
         """
-        payment_df = pd.read_sql(payment_query, engine)
+        payment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, payment_query)
         
         # Create CSV content
         csv_buffer = io.StringIO()
@@ -2811,7 +2822,7 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
             # Get project name for filename
             try:
                 project_query = f"SELECT name FROM Projects WHERE id = {project_id}"
-                project_df = pd.read_sql(project_query, engine)
+                project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_query)
                 if not project_df.empty:
                     project_name_text = project_df.iloc[0]['name'].replace(" ", "_")
             except:
@@ -2848,14 +2859,14 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
         GROUP BY p.id, p.name
         ORDER BY p.name
         """
-        sales_df = pd.read_sql(sales_query, engine)
+        sales_df = cache_utils.cached_read_sql(session.get('user_id'), engine, sales_query)
         
         # Get installments
         if selected_week and selected_month != 0:
             installment_query = f"""
             SELECT SUM(cai.amount) AS total_installments
             FROM customer_account_invoices cai
-            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.customer_id
+            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
             WHERE DAY(cai.transaction_date) BETWEEN {start_day} AND {end_day} 
             AND MONTH(cai.transaction_date) = {selected_month}
             AND YEAR(cai.transaction_date) = {selected_year}
@@ -2865,7 +2876,7 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
             installment_query = f"""
             SELECT SUM(cai.amount) AS total_installments
             FROM customer_account_invoices cai
-            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.customer_id
+            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
             WHERE YEAR(cai.transaction_date) = {selected_year}
             AND MONTH(cai.transaction_date) = {selected_month}
             AND cai.description = 'Instalment' AND cai.deleted = 0 {project_filter}
@@ -2874,11 +2885,11 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
             installment_query = f"""
             SELECT SUM(cai.amount) AS total_installments
             FROM customer_account_invoices cai
-            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.customer_id
+            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
             WHERE YEAR(cai.transaction_date) = {selected_year}
             AND cai.description = 'Instalment' AND cai.deleted = 0 {project_filter}
             """
-        installment_df = pd.read_sql(installment_query, engine)
+        installment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, installment_query)
         total_installments = float(installment_df.iloc[0]['total_installments']) if not installment_df.empty and not pd.isna(installment_df.iloc[0]['total_installments']) else 0
         
         # Get agent sales data
@@ -2892,7 +2903,7 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
         GROUP BY ca.agent_name
         ORDER BY total_sales DESC
         """
-        agent_df = pd.read_sql(agent_sales_query, engine)
+        agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, agent_sales_query)
         
         # Get project phases breakdown if a specific project is selected
         phases_df = pd.DataFrame()
@@ -2924,7 +2935,7 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                 GROUP BY cc.name, ca.class_category_id
                 ORDER BY cc.name
                 """
-            phases_df = pd.read_sql(phases_query, engine)
+            phases_df = cache_utils.cached_read_sql(session.get('user_id'), engine, phases_query)
         
         # PROJECT PHASES CHART - Generate after phases_df is populated
         phases_fig = go.Figure()
@@ -3039,26 +3050,44 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                 </tr>
         """
         
+        # Calculate date range for collections queries (used by project/phase collections)
+        try:
+            if selected_week and selected_month != 0:
+                days_in_month = calendar.monthrange(selected_year, selected_month)[1]
+                days_per_week = max(1, days_in_month // 4)
+                start_day = (selected_week - 1) * days_per_week + 1
+                end_day = min(selected_week * days_per_week, days_in_month)
+                start_date = datetime.datetime(selected_year, selected_month, start_day)
+                end_date = datetime.datetime(selected_year, selected_month, end_day)
+            elif selected_month != 0:
+                start_date = datetime.datetime(selected_year, selected_month, 1)
+                last_day = calendar.monthrange(selected_year, selected_month)[1]
+                end_date = datetime.datetime(selected_year, selected_month, last_day)
+            else:
+                start_date = datetime.datetime(selected_year, 1, 1)
+                end_date = datetime.datetime(selected_year, 12, 31)
+        except Exception:
+            # Fallback to full year if anything goes wrong calculating range
+            start_date = datetime.datetime(selected_year, 1, 1)
+            end_date = datetime.datetime(selected_year, 12, 31)
+
         # Total collections (by project) for the same period
         try:
             collections_by_project_query = f"""
             SELECT
                 ca.project_id,
                 p.name AS project_name,
-                SUM(t.amount) AS total_collections
-            FROM transactions t
-            INNER JOIN customer_accounts ca ON t.customer_account_id = ca.customer_id
+                SUM(cai.amount) AS total_collections
+            FROM customer_account_invoices cai
+            INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
             INNER JOIN Projects p ON ca.project_id = p.id
-            WHERE t.deleted = 0
-              AND t.transaction_type_id = 3
-              AND t.suspense = 1
-              AND t.posted = 0
-              AND DATE(t.transaction_date) >= '{str(datetime.datetime(start_date.year, start_date.month, start_date.day).date())}'
-              AND DATE(t.transaction_date) <= '{str(datetime.datetime(end_date.year, end_date.month, end_date.day).date())}'
+            WHERE cai.deleted = 0
+              AND DATE(cai.transaction_date) >= '{str(datetime.datetime(start_date.year, start_date.month, start_date.day).date())}'
+              AND DATE(cai.transaction_date) <= '{str(datetime.datetime(end_date.year, end_date.month, end_date.day).date())}'
               {project_filter}
             GROUP BY ca.project_id, p.name
             """
-            collections_by_project_df = pd.read_sql(collections_by_project_query, engine)
+            collections_by_project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, collections_by_project_query)
         except Exception as e:
             print(f"Error fetching collections by project for PDF: {e}")
             collections_by_project_df = pd.DataFrame(columns=['project_id', 'project_name', 'total_collections'])
@@ -3073,6 +3102,56 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                         collections_map[int(pid)] = float(amt) if amt is not None and not pd.isna(amt) else 0.0
                 except Exception:
                     collections_map[str(pid)] = 0.0
+
+        # Total collections by phase for the selected project, when available
+        collections_by_phase_map = {}
+        if project_id and project_id != 'all':
+            try:
+                if phase_grouping == 'general_plan':
+                    collections_by_phase_query = f"""
+                    SELECT
+                        gp.id AS phase_id,
+                        gp.name AS phase_name,
+                        SUM(cai.amount) AS total_collections
+                    FROM customer_account_invoices cai
+                    INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
+                    LEFT JOIN general_plans gp ON ca.general_plan_id = gp.id
+                    WHERE cai.deleted = 0
+                      AND DATE(cai.transaction_date) >= '{str(datetime.datetime(start_date.year, start_date.month, start_date.day).date())}'
+                      AND DATE(cai.transaction_date) <= '{str(datetime.datetime(end_date.year, end_date.month, end_date.day).date())}'
+                      AND ca.deleted = 0
+                      AND ca.sale_type_id != 3
+                      AND ca.project_id = {project_id}
+                    GROUP BY gp.id, gp.name
+                    ORDER BY gp.name
+                    """
+                else:
+                    collections_by_phase_query = f"""
+                    SELECT
+                        cc.id AS phase_id,
+                        cc.name AS phase_name,
+                        SUM(cai.amount) AS total_collections
+                    FROM customer_account_invoices cai
+                    INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id
+                    LEFT JOIN class_categories cc ON ca.class_category_id = cc.id
+                    WHERE cai.deleted = 0
+                      AND DATE(cai.transaction_date) >= '{str(datetime.datetime(start_date.year, start_date.month, start_date.day).date())}'
+                      AND DATE(cai.transaction_date) <= '{str(datetime.datetime(end_date.year, end_date.month, end_date.day).date())}'
+                      AND ca.deleted = 0
+                      AND ca.sale_type_id != 3
+                      AND ca.project_id = {project_id}
+                    GROUP BY cc.id, cc.name
+                    ORDER BY cc.name
+                    """
+                collections_by_phase_df = cache_utils.cached_read_sql(session.get('user_id'), engine, collections_by_phase_query)
+                if not collections_by_phase_df.empty:
+                    for _, prow in collections_by_phase_df.iterrows():
+                        pname = prow.get('phase_name')
+                        amt = prow.get('total_collections')
+                        if pname is not None and not pd.isna(pname):
+                            collections_by_phase_map[str(pname)] = float(amt) if amt is not None and not pd.isna(amt) else 0.0
+            except Exception as e:
+                print(f"Error fetching collections by phase for PDF: {e}")
 
         for _, row in sales_df.iterrows():
             proj_id = row['project_id'] if 'project_id' in row else None
@@ -3103,16 +3182,19 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                     <th>Stands Sold</th>
                     <th>Total Sales ($)</th>
                     <th>Deposits ($)</th>
+                    <th>Total Collections ($)</th>
                 </tr>
             """
             for _, row in phases_df.iterrows():
                 phase_name = row['phase_name'] if pd.notna(row['phase_name']) else 'Unclassified'
+                phase_collections_amt = collections_by_phase_map.get(str(phase_name), 0.0)
                 html_content += f"""
                 <tr>
                     <td>{phase_name}</td>
                     <td>{row['stands_sold']}</td>
                     <td>${row['total_sales']:,.2f}</td>
                     <td>${row['total_deposits']:,.2f}</td>
+                    <td>${phase_collections_amt:,.2f}</td>
                 </tr>
                 """
             html_content += """
@@ -3166,18 +3248,15 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
             SELECT 
                 DATE(transaction_date) AS collection_date,
                 SUM(amount) AS daily_total
-            FROM transactions
+            FROM customer_account_invoices
             WHERE deleted = 0 
-              AND transaction_type_id = 3 
-              AND suspense = 1 
-              AND posted = 0
               AND DATE(transaction_date) >= '{str(start_date.date())}' 
               AND DATE(transaction_date) <= '{str(end_date.date())}'
             GROUP BY DATE(transaction_date)
             ORDER BY DATE(transaction_date)
             """
             
-            collections_df = pd.read_sql(collections_query, engine)
+            collections_df = cache_utils.cached_read_sql(session.get('user_id'), engine, collections_query)
             
             if not collections_df.empty and len(collections_df) > 0:
                 total_collections = collections_df['daily_total'].sum()
@@ -3324,13 +3403,17 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                     project_data = [['Project', 'Stands Sold', 'Total Sales', 'Deposits', 'Total Collection Analysis ($)']]
 
                     for _, row in sales_df.iterrows():
+                        proj_id = row['project_id'] if 'project_id' in row else None
+                        lookup_key = int(proj_id) if proj_id is not None and not pd.isna(proj_id) else row.get('project_name')
+                        project_collection_amt = collections_map.get(lookup_key, 0.0)
                         project_data.append([
                             row['project_name'],
                             str(row['stands_sold']),
                             f"${row['total_sales']:,.2f}",
-                            f"${row['total_deposits']:,.2f}"
+                            f"${row['total_deposits']:,.2f}",
+                            f"${project_collection_amt:,.2f}"
                         ])
-                    project_table = Table(project_data, colWidths=[2*inch, 1.2*inch, 1.4*inch, 1.4*inch])
+                    project_table = Table(project_data, colWidths=[1.8*inch, 1.0*inch, 1.2*inch, 1.2*inch, 1.3*inch])
                     project_table.setStyle(TableStyle([
                         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0F3559')),
                         ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
@@ -3349,16 +3432,18 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                     if not phases_df.empty:
                         phase_type = "General Plan" if phase_grouping == "general_plan" else "Class Category"
                         story.append(Paragraph(f"Sales by {phase_type}", heading_style))
-                        phases_data = [[phase_type, 'Stands Sold', 'Total Sales', 'Deposits']]
+                        phases_data = [[phase_type, 'Stands Sold', 'Total Sales', 'Deposits', 'Total Collections ($)']]
                         for _, row in phases_df.iterrows():
                             phase_name = row['phase_name'] if pd.notna(row['phase_name']) else 'Unclassified'
+                            phase_collections_amt = collections_by_phase_map.get(str(phase_name), 0.0)
                             phases_data.append([
                                 phase_name,
                                 str(row['stands_sold']),
                                 f"${row['total_sales']:,.2f}",
-                                f"${row['total_deposits']:,.2f}"
+                                f"${row['total_deposits']:,.2f}",
+                                f"${phase_collections_amt:,.2f}"
                             ])
-                        phases_table = Table(phases_data, colWidths=[2*inch, 1.2*inch, 1.4*inch, 1.4*inch])
+                        phases_table = Table(phases_data, colWidths=[1.8*inch, 1.0*inch, 1.2*inch, 1.2*inch, 1.3*inch])
                         phases_table.setStyle(TableStyle([
                             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0F3559')),
                             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
@@ -3483,15 +3568,19 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                 
                 # Sales by Project
                 story.append(Paragraph("Sales by Project", heading_style))
-                project_data = [['Project', 'Stands Sold', 'Total Sales', 'Deposits']]
+                project_data = [['Project', 'Stands Sold', 'Total Sales', 'Deposits', 'Total Collection Analysis ($)']]
                 for _, row in sales_df.iterrows():
+                    proj_id = row['project_id'] if 'project_id' in row else None
+                    lookup_key = int(proj_id) if proj_id is not None and not pd.isna(proj_id) else row.get('project_name')
+                    project_collection_amt = collections_map.get(lookup_key, 0.0)
                     project_data.append([
                         row['project_name'],
                         str(row['stands_sold']),
                         f"${row['total_sales']:,.2f}",
-                        f"${row['total_deposits']:,.2f}"
+                        f"${row['total_deposits']:,.2f}",
+                        f"${project_collection_amt:,.2f}"
                     ])
-                project_table = Table(project_data, colWidths=[2*inch, 1.2*inch, 1.4*inch, 1.4*inch])
+                project_table = Table(project_data, colWidths=[1.8*inch, 1.0*inch, 1.2*inch, 1.2*inch, 1.3*inch])
                 project_table.setStyle(TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0F3559')),
                     ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
@@ -3510,16 +3599,18 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                 if not phases_df.empty:
                     phase_type = "General Plan" if phase_grouping == "general_plan" else "Class Category"
                     story.append(Paragraph(f"Sales by {phase_type}", heading_style))
-                    phases_data = [[phase_type, 'Stands Sold', 'Total Sales', 'Deposits']]
+                    phases_data = [[phase_type, 'Stands Sold', 'Total Sales', 'Deposits', 'Total Collections ($)']]
                     for _, row in phases_df.iterrows():
                         phase_name = row['phase_name'] if pd.notna(row['phase_name']) else 'Unclassified'
+                        phase_collections_amt = collections_by_phase_map.get(str(phase_name), 0.0)
                         phases_data.append([
                             phase_name,
                             str(row['stands_sold']),
                             f"${row['total_sales']:,.2f}",
-                            f"${row['total_deposits']:,.2f}"
+                            f"${row['total_deposits']:,.2f}",
+                            f"${phase_collections_amt:,.2f}"
                         ])
-                    phases_table = Table(phases_data, colWidths=[2*inch, 1.2*inch, 1.4*inch, 1.4*inch])
+                    phases_table = Table(phases_data, colWidths=[1.8*inch, 1.0*inch, 1.2*inch, 1.2*inch, 1.3*inch])
                     phases_table.setStyle(TableStyle([
                         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0F3559')),
                         ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
@@ -3594,7 +3685,7 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                     ORDER BY DATE(transaction_date)
                     """
                     
-                    collections_df = pd.read_sql(collections_query, engine)
+                    collections_df = cache_utils.cached_read_sql(session.get('user_id'), engine, collections_query)
                     
                     if not collections_df.empty and len(collections_df) > 0:
                         total_collections = collections_df['daily_total'].sum()

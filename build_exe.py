@@ -1,8 +1,3 @@
-"""
-Build script for creating the AIEBAS Dashboard executable
-Run this script to build the EXE file with system tray menu
-"""
-
 import subprocess
 import sys
 import os

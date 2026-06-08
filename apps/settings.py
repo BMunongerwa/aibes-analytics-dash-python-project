@@ -1504,7 +1504,7 @@ def get_company_settings(engine):
         
         # Always bypass cache and fetch directly from database
         query = "SELECT company_name, logo_path, updated_date FROM aibesinsights_company_settings WHERE id = 1"
-        result = pd.read_sql(query, engine)
+        result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         
         if not result.empty:
             row = result.iloc[0]
@@ -1541,7 +1541,7 @@ def get_email_settings(engine):
                sender_email, sender_name, updated_date 
         FROM aibesinsights_email_settings WHERE id = 1
         """
-        result = pd.read_sql(query, engine)
+        result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         
         if not result.empty:
             row = result.iloc[0]
@@ -1588,7 +1588,7 @@ def get_all_targets(engine):
         FROM aibesinsights_targets
         ORDER BY target_type, target_year, target_month, target_week
         """
-        result = pd.read_sql(query, engine)
+        result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         return result
     except Exception as e:
         logger.error(f"Error getting targets: {e}")
@@ -1604,7 +1604,7 @@ def get_all_project_targets(engine):
         LEFT JOIN Projects p ON pt.project_id = p.id
         ORDER BY pt.project_id, pt.target_type, pt.target_year, pt.target_month, pt.target_week
         """
-        result = pd.read_sql(query, engine)
+        result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         return result
     except Exception as e:
         logger.error(f"Error getting project targets: {e}")
@@ -1620,7 +1620,7 @@ def get_all_agent_targets(engine):
         LEFT JOIN Projects p ON at.project_id = p.id
         ORDER BY at.agent_name, at.project_id, at.target_month
         """
-        result = pd.read_sql(query, engine)
+        result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         return result
     except Exception as e:
         logger.error(f"Error getting agent targets: {e}")
@@ -1630,7 +1630,7 @@ def get_projects_list(engine):
     """Get list of projects from database"""
     try:
         query = "SELECT id, name FROM Projects ORDER BY name"
-        result = pd.read_sql(query, engine)
+        result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         return result
     except Exception as e:
         logger.error(f"Error getting projects list: {e}")
@@ -1641,7 +1641,7 @@ def get_agents_list(engine):
     try:
         # Simple query to get all agents with id and agent_name
         query = "SELECT id, agent_name FROM agents ORDER BY agent_name"
-        result = pd.read_sql(query, engine)
+        result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         
         if result.empty:
             logger.warning("No agents found in database")

@@ -3,6 +3,7 @@ from dash import html, dcc, Input, Output, callback, ctx, State, dash_table
 from flask import session
 from sqlalchemy import create_engine
 import pandas as pd
+from apps import cache_utils
 import plotly.graph_objs as go
 import datetime
 import calendar
@@ -154,10 +155,10 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Stands Sold", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="stands-sold", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "1.4rem"}),
+                                        html.Div("Stands Sold", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                        html.H3(id="stands-sold", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small("Stands with owners",className="text-muted me-2"),        
+                                            html.Small("Stands with owners",className="text-muted me-2", style={"fontSize": "7px"}),        
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                     dbc.Col([
@@ -168,8 +169,8 @@ layout = html.Div([
                                     ], width="auto")
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className="shadow-lg h-100 py-2 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),
@@ -180,10 +181,10 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Stands Reserved", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="stands-reserved", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "1.4rem"}),
+                                        html.Div("Stands Reserved", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                        html.H3(id="stands-reserved", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small("Reserved stands",className="text-muted me-2"),        
+                                            html.Small("Reserved stands",className="text-muted me-2", style={"fontSize": "7px"}),        
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                     dbc.Col([
@@ -194,8 +195,8 @@ layout = html.Div([
                                     ], width="auto")
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className=" shadow-lg h-100 py-2 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),            
@@ -206,10 +207,10 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Stands Available", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="stands-available", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "1.4rem"}),
+                                        html.Div("Stands Available", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                        html.H3(id="stands-available", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small("Stands for sale",className="text-muted me-2"),        
+                                            html.Small("Stands for sale",className="text-muted me-2", style={"fontSize": "7px"}),        
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                     dbc.Col([
@@ -221,7 +222,7 @@ layout = html.Div([
                                 ], align="center", className="no-gutters")
                             ]),
                             className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),
@@ -233,10 +234,10 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Total Projects", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="total-projects", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "1.4rem"}),
+                                        html.Div("Total Projects", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem"}),
+                                        html.H3(id="total-projects", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small("Active projects",className="text-muted me-2"),        
+                                            html.Small("Active projects",className="text-muted me-2", style={"fontSize": "7px"}),        
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                     dbc.Col([
@@ -247,8 +248,8 @@ layout = html.Div([
                                     ], width="auto")
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className="shadow-lg h-100 py-2 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),            
@@ -587,7 +588,10 @@ def update_stands_sold_modal(n_clicks, selected_year, selected_month, selected_w
         {where_clause}
         """
         
-        current_df = pd.read_sql(current_query, engine)
+        try:
+            current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query, params=None, timeout=600)
+        except Exception:
+            current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_sales = current_df.iloc[0]['stands_sold'] if not current_df.empty else 0
         
         # Get previous period data
@@ -598,7 +602,10 @@ def update_stands_sold_modal(n_clicks, selected_year, selected_month, selected_w
         {prev_where_clause}
         """
         
-        prev_df = pd.read_sql(prev_query, engine)
+        try:
+            prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query, params=None, timeout=600)
+        except Exception:
+            prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_sales = prev_df.iloc[0]['stands_sold'] if not prev_df.empty else 0
         
         # Calculate change and percentage
@@ -714,7 +721,10 @@ def update_stands_reserved_modal(n_clicks, selected_year, selected_month, select
         {where_clause}
         """
         
-        current_df = pd.read_sql(current_query, engine)
+        try:
+            current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query, params=None, timeout=600)
+        except Exception:
+            current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_reserved = current_df.iloc[0]['stands_reserved'] if not current_df.empty else 0
         
         # Get previous period data
@@ -725,7 +735,10 @@ def update_stands_reserved_modal(n_clicks, selected_year, selected_month, select
         {prev_where_clause}
         """
         
-        prev_df = pd.read_sql(prev_query, engine)
+        try:
+            prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query, params=None, timeout=600)
+        except Exception:
+            prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_reserved = prev_df.iloc[0]['stands_reserved'] if not prev_df.empty else 0
         
         # Calculate change and percentage
@@ -841,7 +854,7 @@ def update_stands_available_modal(n_clicks, selected_year, selected_month, selec
         {where_clause}
         """
         
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_available = current_df.iloc[0]['stands_available'] if not current_df.empty else 0
         
         # Get previous period data
@@ -852,7 +865,7 @@ def update_stands_available_modal(n_clicks, selected_year, selected_month, selec
         {prev_where_clause}
         """
         
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_available = prev_df.iloc[0]['stands_available'] if not prev_df.empty else 0
         
         # Calculate change and percentage
@@ -966,7 +979,7 @@ def update_total_projects_modal(n_clicks, selected_year, selected_month, selecte
         {where_clause}
         """
         
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         current_projects = current_df.iloc[0]['total_projects'] if not current_df.empty else 0
         
         # Get previous period data
@@ -977,7 +990,7 @@ def update_total_projects_modal(n_clicks, selected_year, selected_month, selecte
         {prev_where_clause}
         """
         
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         prev_projects = prev_df.iloc[0]['total_projects'] if not prev_df.empty else 0
         
         # Calculate change and percentage
@@ -1137,7 +1150,7 @@ def update_residential_modal(n_clicks, selected_year, selected_month, selected_w
         {where_clause} AND s.available = 0
         """
         
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         
         # Get previous period data
         prev_query = f"""
@@ -1149,7 +1162,7 @@ def update_residential_modal(n_clicks, selected_year, selected_month, selected_w
         {prev_where_clause} AND s.available = 0
         """
         
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         
         # Combine data
         if not current_df.empty and not prev_df.empty:
@@ -1278,7 +1291,7 @@ def update_agent_modal(n_clicks, selected_year, selected_month, selected_week, s
         ORDER BY stands_sold DESC
         """
         
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         
         # Get previous period data
         prev_query = f"""
@@ -1292,7 +1305,7 @@ def update_agent_modal(n_clicks, selected_year, selected_month, selected_week, s
         ORDER BY stands_sold DESC
         """
         
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         
         if not current_df.empty:
             top_agent = current_df.iloc[0]['agent_name']
@@ -1410,7 +1423,7 @@ def update_project_modal(n_clicks, selected_year, selected_month, selected_week,
         ORDER BY stands_sold DESC
         """
         
-        current_df = pd.read_sql(current_query, engine)
+        current_df = cache_utils.cached_read_sql(session.get('user_id'), engine, current_query)
         
         # Get previous period sales by project
         prev_query = f"""
@@ -1424,7 +1437,7 @@ def update_project_modal(n_clicks, selected_year, selected_month, selected_week,
         ORDER BY stands_sold DESC
         """
         
-        prev_df = pd.read_sql(prev_query, engine)
+        prev_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_query)
         
         # Get targets for current period
         target_conditions = [f"target_year = {selected_year}"]
@@ -1450,7 +1463,10 @@ def update_project_modal(n_clicks, selected_year, selected_month, selected_week,
         """
         
         try:
-            target_df = pd.read_sql(target_query, engine)
+            try:
+                target_df = cache_utils.cached_read_sql(session.get('user_id'), engine, target_query, params=None, timeout=600)
+            except Exception:
+                target_df = cache_utils.cached_read_sql(session.get('user_id'), engine, target_query)
         except:
             target_df = pd.DataFrame(columns=['project_id', 'stands_target'])
         
@@ -1461,7 +1477,10 @@ def update_project_modal(n_clicks, selected_year, selected_month, selected_week,
         
         # Get project IDs for merging targets
         project_ids_query = "SELECT id, name FROM Projects"
-        project_ids_df = pd.read_sql(project_ids_query, engine)
+        try:
+            project_ids_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_ids_query, params=None, timeout=600)
+        except Exception:
+            project_ids_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_ids_query)
         merged_df = merged_df.merge(project_ids_df, left_on='project_name', right_on='name', how='left')
         
         merged_df = merged_df.merge(target_df, left_on='id', right_on='project_id', how='left')
@@ -1545,7 +1564,10 @@ def get_period_label(year, month, week, project_id, engine):
     if project_id and project_id != 0:
         project_query = f"SELECT name FROM Projects WHERE id = {project_id}"
         try:
-            project_df = pd.read_sql(project_query, engine)
+            try:
+                project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_query, params=None, timeout=600)
+            except Exception:
+                project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_query)
             if not project_df.empty:
                 period += f" - {project_df.iloc[0]['name']}"
         except:
@@ -1688,7 +1710,10 @@ def load_project_options(selected_year, selected_month, selected_week):
         {where_clause}
         ORDER BY p.name
         """
-        df = pd.read_sql(query, engine)
+        try:
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query, params=None, timeout=600)
+        except Exception:
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         options = [{'label': f"{row['project_name']} (ID: {row['project_id']})", 'value': row['project_id']} for _, row in df.iterrows()]
         options.insert(0, {'label': 'All Projects', 'value': 0})
         return options
@@ -1918,7 +1943,10 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
         ORDER BY phase_name
         """
         
-        stands_df = pd.read_sql(stands_query, engine)
+        try:
+            stands_df = cache_utils.cached_read_sql(session.get('user_id'), engine, stands_query, params=None, timeout=600)
+        except Exception:
+            stands_df = cache_utils.cached_read_sql(session.get('user_id'), engine, stands_query)
         
         # Then get sold stands data with phase grouping
         sold_query = f"""
@@ -1933,7 +1961,10 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
         ORDER BY phase_name
         """
         
-        sold_df = pd.read_sql(sold_query, engine)
+        try:
+            sold_df = cache_utils.cached_read_sql(session.get('user_id'), engine, sold_query, params=None, timeout=600)
+        except Exception:
+            sold_df = cache_utils.cached_read_sql(session.get('user_id'), engine, sold_query)
         
         # Calculate totals across all phases
         if not stands_df.empty:
@@ -1963,7 +1994,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
             GROUP BY {phase_groupby}
             ORDER BY phase_name
             """
-            rescomm_df = pd.read_sql(rescomm_query, engine)
+            rescomm_df = cache_utils.cached_read_sql(session.get('user_id'), engine, rescomm_query)
             
             # Calculate totals across all phases
             residential_count = rescomm_df['residential_stands'].sum() if not rescomm_df.empty and 'residential_stands' in rescomm_df.columns else 0
@@ -1993,7 +2024,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
                     # Get project name for title
                     project_name_query = f"SELECT name FROM Projects WHERE id = {selected_project}"
                     try:
-                        project_name_df = pd.read_sql(project_name_query, engine)
+                        project_name_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_name_query)
                         if not project_name_df.empty:
                             project_name = project_name_df.iloc[0]['name']
                             period_title += f" - {project_name}"
@@ -2055,7 +2086,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
             ORDER BY stands_sold DESC
             """
             
-            project_data_df = pd.read_sql(project_data_query, engine)
+            project_data_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_data_query)
             
             # Rename phase_name to project_name for consistent display
             if not project_data_df.empty and 'phase_name' in project_data_df.columns:
@@ -2073,7 +2104,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
                 """
                 
                 try:
-                    targets_df = pd.read_sql(targets_query, engine)
+                    targets_df = cache_utils.cached_read_sql(session.get('user_id'), engine, targets_query)
                 except Exception:
                     # If targets table doesn't exist, create empty dataframe
                     targets_df = pd.DataFrame(columns=['project_id', 'stands_target'])
@@ -2203,7 +2234,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
             LIMIT 15
             """
             
-            agent_df = pd.read_sql(agent_query, engine)
+            agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, agent_query)
             
             if not agent_df.empty:
                 # Create horizontal bar chart
@@ -2230,7 +2261,7 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
                     # Get project name for title
                     project_name_query = f"SELECT name FROM Projects WHERE id = {selected_project}"
                     try:
-                        project_name_df = pd.read_sql(project_name_query, engine)
+                        project_name_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_name_query)
                         if not project_name_df.empty:
                             project_name = project_name_df.iloc[0]['name']
                             period_title += f" - {project_name}"

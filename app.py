@@ -4,6 +4,7 @@ from dash import dcc, html, callback, Input, Output, State, ctx
 from dash.dependencies import ClientsideFunction
 import dash_bootstrap_components as dbc
 from flask import session, send_from_directory
+from flask_caching import Cache
 import datetime
 import uuid
 import os
@@ -87,6 +88,22 @@ server.config['SESSION_KEY_PREFIX'] = 'aibes_'
 # Import and initialize Flask-Session after config
 from flask_session import Session
 Session(server)
+
+# Configure Flask-Caching
+cache_dir = os.path.join(application_path, 'flask_cache')
+if not os.path.exists(cache_dir):
+    os.makedirs(cache_dir, exist_ok=True)
+server.config['CACHE_TYPE'] = 'filesystem'
+server.config['CACHE_DIR'] = cache_dir
+server.config['CACHE_DEFAULT_TIMEOUT'] = 600
+cache = Cache(server)
+
+# Initialize cache utils helper
+try:
+    import apps.cache_utils as cache_utils
+    cache_utils.init_cache(cache)
+except Exception:
+    pass
 
 # Store active connections for cleanup
 active_connections = {}
@@ -361,11 +378,10 @@ def create_top_appbar():
                 html.Div([
                     html.Button([
                         html.I(className="fas fa-bars")
-                    ], id="sidebar-toggle", className="btn btn-sm btn-light border-0 shadow-none me-3", 
-                       style={"fontSize": "1.1rem", "backgroundColor": "transparent"}),
+                    ], id="sidebar-toggle", className="btn-sm border-0 shadow-none me-3",
+                       style={"fontSize": "1.1rem", "backgroundColor": "transparent", "color": "#092f53"}),
                     html.A([
                         html.Img(src="/assets/aibes.png", height="25px", className="me-2"),
-                        html.Span(APP_NAME, className="fs-5 fw-bold", style={"color": "#092f53", "letterSpacing": "0.2px"})
                     ], href="/", className="d-flex align-items-center text-decoration-none")
                 ], className="d-flex align-items-center")
             ], width="auto"),
@@ -383,11 +399,11 @@ def create_top_appbar():
                         dbc.Button(
                             html.I(className="fas fa-sliders-h"),
                             id="appbar-filter-toggle-btn",
-                            color="light",
+                            color="#092f53",
                             size="sm",
                             className="btn-sm border-0 shadow-none",
                             title="Toggle Filters",
-                            style={"fontSize": "1rem", "backgroundColor": "transparent", "color": "#212529"}
+                            style={"fontSize": "1rem", "backgroundColor": "transparent"}
                         ),
                     ], className="d-flex align-items-center gap-2 me-3"),
                     # Auth Area
@@ -402,7 +418,7 @@ def create_top_appbar():
         ], className="gx-0 w-100 align-items-center")
     ], className="px-4", 
        style={
-           "height": "64px",
+           "height": "40px",
            "position": "fixed",
            "backgroundColor": "rgba(255, 255, 255, 0.9)",
            "backdropFilter": "blur(8px)",
@@ -494,7 +510,7 @@ def create_sidebar():
            "width": "250px", 
            "zIndex": 1000, 
            "transition": "all 0.3s", 
-           "top": "60px",
+           "top": "10px",
            "backgroundColor": "#092F53"  # Dark blue background
        },
        id="main-sidebar")
@@ -574,14 +590,14 @@ app.layout = html.Div([
             title="AI Assistant",
             id="appbar-pulse-button",
             style={
-                "width": "45px",
-                "height": "45px",
+                "width": "40px",
+                "height": "40px",
                 "borderRadius": "50%",
                 "border": "none",
                # "background": "linear-gradient(135deg, #128C7E 0%, #075E54 100%)",
                 "background": "#092F53",
                 "color": "white",
-                "fontSize": "20px",
+                "fontSize": "16px",
                 "boxShadow": "0 4px 15px rgba(0,0,0,0.3)",
                 "cursor": "pointer",
                 "display": "flex",
@@ -602,7 +618,7 @@ app.layout = html.Div([
             "position": "fixed",
             "bottom": "100px",
             "right": "30px",
-            "background-color": "#092F53",
+            "background-color": "#C2D9EF",
             "color": "white",
             "padding": "10px 15px",
             "borderRadius": "8px",
@@ -617,8 +633,8 @@ app.layout = html.Div([
     html.Div(id='page-content', children=[], className="", 
              style={
                  "marginLeft": "250px", 
-                 "marginTop": "60px",
-                 "minHeight": "calc(100vh - 60px)", 
+                 "marginTop": "0px",
+                 "minHeight": "calc(100vh - 10px)", 
                  "transition": "margin-left 0.3s"
              })
 ])
@@ -687,73 +703,30 @@ def navigate_to_chatbot_from_appbar(n_clicks):
     return dash.no_update
 
 # Sidebar toggle callback
-@callback(
-    [Output('main-sidebar', 'style'),
-     Output('page-content', 'style'),
-     Output('sidebar-state', 'data'),
-     Output('nav-text-home', 'className'),
-     Output('nav-text-dashboard', 'className'),
-     Output('nav-text-land-bank', 'className'),
-     Output('nav-text-sales-analysis', 'className'),
-     Output('nav-text-debtors', 'className'),
-     Output('nav-text-custom-analysis', 'className'),
-     Output('nav-text-about', 'className'),
-     Output('nav-text-reports', 'className'),
-     Output('nav-text-database', 'className'),
-     Output('nav-text-settings', 'className'),
-     Output('nav-text-profile', 'className')],
+app.clientside_callback(
+    ClientsideFunction(
+        namespace='clientside',
+        function_name='toggleSidebar'
+    ),
+    [
+        Output('main-sidebar', 'style'),
+        Output('page-content', 'style'),
+        Output('sidebar-state', 'data'),
+        Output('nav-text-home', 'className'),
+        Output('nav-text-dashboard', 'className'),
+        Output('nav-text-land-bank', 'className'),
+        Output('nav-text-sales-analysis', 'className'),
+        Output('nav-text-debtors', 'className'),
+        Output('nav-text-custom-analysis', 'className'),
+        Output('nav-text-about', 'className'),
+        Output('nav-text-reports', 'className'),
+        Output('nav-text-database', 'className'),
+        Output('nav-text-settings', 'className'),
+        Output('nav-text-profile', 'className')
+    ],
     [Input('sidebar-toggle', 'n_clicks')],
-    [State('sidebar-state', 'data')],
-    prevent_initial_call=False
+    [State('sidebar-state', 'data')]
 )
-def toggle_sidebar(n_clicks, sidebar_expanded):
-    if n_clicks is None:
-        # Initial state - collapsed
-        new_sidebar_style = {
-            "width": "60px",
-            "zIndex": 1000,
-            "transition": "all 0.3s",
-            "top": "60px",
-            "backgroundColor": "#092F53"
-        }
-        new_content_style = {"marginLeft": "60px", "marginTop": "60px", "minHeight": "calc(100vh - 60px)", "transition": "margin-left 0.3s"}
-        new_sidebar_state = True
-        nav_classes = "d-none"
-        
-    else:
-        # Toggle state
-        if sidebar_expanded:
-            # expanded sidebar
-            new_sidebar_style = {
-                "width": "250px",
-                "zIndex": 1000,
-                "transition": "all 0.3s",
-                "top": "60px",
-                "backgroundColor": "#092F53",
-                "maxHeight": "none",
-                "overflow": "auto",
-                "opacity": 1,
-                "transform": "translateY(0)"
-            }
-            new_content_style = {"marginLeft": "250px", "marginTop": "60px", "minHeight": "calc(100vh - 60px)", "transition": "margin-left 0.3s"}
-            new_sidebar_state = False
-            nav_classes = "nav-text"
-
-        else:
-            # collapsed sidebar
-            new_sidebar_style = {
-                "width": "60px",
-                "zIndex": 1000,
-                "transition": "all 0.3s",
-                "top": "60px",
-                "backgroundColor": "#092F53"
-            }
-            new_content_style = {"marginLeft": "60px", "marginTop": "60px", "minHeight": "calc(100vh - 60px)", "transition": "margin-left 0.3s"}
-            new_sidebar_state = True
-            nav_classes = "d-none"
-    
-    return [new_sidebar_style, new_content_style, new_sidebar_state, nav_classes, nav_classes,
-            nav_classes, nav_classes, nav_classes, nav_classes, nav_classes, nav_classes, nav_classes, nav_classes, nav_classes]
 
 # Update connection status and auth button in appbar
 @callback(
@@ -787,17 +760,15 @@ def update_appbar_components(pathname, n_intervals):
         '/apps/dashboard', 
         '/apps/land_bank_analysis', 
         '/apps/sales_analysis',
-        '/apps/reports_view',
-        '/apps/custom_analysis',
-        '/apps/debtors'
+  
     ]
     
     # Show pulse button as floating button only on specific pages if logged in
     show_pulse = is_logged_in and pathname in analysis_pages
     pulse_style = {
         "position": "fixed",
-        "bottom": "30px",
-        "right": "30px",
+        "bottom": "20px",
+        "right": "20px",
         "zIndex": "1060", # Ensures it stays above other content
         "display": "block" if show_pulse else "none"
     }
@@ -810,7 +781,7 @@ def update_appbar_components(pathname, n_intervals):
         "position": "fixed",
         "bottom": "100px",
         "right": "30px",
-        "background": "rgba(0, 0, 0, 0.8)",
+        "background": "#0166C5",
         "color": "white",
         "padding": "10px 15px",
         "borderRadius": "8px",
@@ -1158,5 +1129,5 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8050))
     
     # Run the app
-    #app.run(host='0.0.0.0', port=port, debug=False)
-    app.run(debug=True)
+    app.run(host='0.0.0.0', port=port, debug=False)
+    #app.run(debug=True)

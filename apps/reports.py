@@ -9,10 +9,12 @@ from reportlab.lib.units import inch
 from reportlab.lib import colors
 import matplotlib.pyplot as plt
 import matplotlib
+from flask import session
 matplotlib.use('Agg')  
 import io
 from sqlalchemy import create_engine, text
 import pandas as pd
+from apps import cache_utils
 from reportlab.platypus import PageBreak
 import qrcode
 from urllib.parse import quote
@@ -69,7 +71,10 @@ class ReportGenerator:
             
             engine = create_engine(self.db_connection_string)
             query = "SELECT company_name, logo_path FROM aibesinsights_company_settings WHERE id = 1"
-            result = pd.read_sql(query, engine)
+            try:
+                result = cache_utils.cached_read_sql(self.user_id, engine, query, params=None, timeout=600)
+            except Exception:
+                result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             
             if not result.empty:
@@ -104,8 +109,10 @@ class ReportGenerator:
                 query = f"SELECT name FROM class_categories WHERE id = {phase_id} LIMIT 1"
             else:  # general_plan
                 query = f"SELECT name FROM general_plans WHERE id = {phase_id} LIMIT 1"
-            
-            result = pd.read_sql(query, engine)
+            try:
+                result = cache_utils.cached_read_sql(self.user_id, engine, query, params=None, timeout=600)
+            except Exception:
+                result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             
             if not result.empty:
@@ -129,7 +136,7 @@ class ReportGenerator:
                    sender_email, sender_name 
             FROM aibesinsights_email_settings WHERE id = 1
             """
-            result = pd.read_sql(query, engine)
+            result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             
             if not result.empty:
@@ -182,7 +189,7 @@ class ReportGenerator:
             WHERE {conditions}
             """
             
-            result = pd.read_sql(query, engine)
+            result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             
             if not result.empty and len(result) > 0:
@@ -239,7 +246,7 @@ class ReportGenerator:
             WHERE {conditions}
             """
             
-            result = pd.read_sql(query, engine)
+            result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             
             if not result.empty and len(result) > 0:
@@ -309,7 +316,7 @@ class ReportGenerator:
 GROUP BY {phase_groupby}, p.name
             ORDER BY stands_value DESC
             """
-            project_df = pd.read_sql(project_data_query, engine)
+            project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_data_query)
             
             # Get agent sales data - EXCLUDE sale_type_id = 3 (matching sales analysis logic)
             agent_data_query = f"""
@@ -331,7 +338,7 @@ GROUP BY {phase_groupby}, p.name
             GROUP BY ca.agent_name, p.id, p.name, {phase_groupby}
             ORDER BY ca.agent_name, p.name, {phase_groupby}
             """
-            agent_df = pd.read_sql(agent_data_query, engine)
+            agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, agent_data_query)
             
             # Get customer account data - EXCLUDE sale_type_id = 3
             customer_data_query = f"""
@@ -346,7 +353,7 @@ GROUP BY {phase_groupby}, p.name
             GROUP BY status
             ORDER BY count DESC
             """
-            customer_df = pd.read_sql(customer_data_query, engine)
+            customer_df = cache_utils.cached_read_sql(session.get('user_id'), engine, customer_data_query)
             
             # Get overall summary - MATCH sales analysis logic
             summary_query = f"""
@@ -358,7 +365,7 @@ GROUP BY {phase_groupby}, p.name
                 AND ca.deleted = 0
                 AND ca.sale_type_id != 3
             """
-            summary_df = pd.read_sql(summary_query, engine)
+            summary_df = cache_utils.cached_read_sql(session.get('user_id'), engine, summary_query)
             
             # Total deposit - EXCLUDE sale_type_id = 3
             total_deposit_query = f"""
@@ -368,7 +375,7 @@ GROUP BY {phase_groupby}, p.name
                 AND deleted = 0
                 AND sale_type_id != 3  -- EXCLUDE sale_type_id = 3
             """
-            deposit_df = pd.read_sql(total_deposit_query, engine)
+            deposit_df = cache_utils.cached_read_sql(session.get('user_id'), engine, total_deposit_query)
             total_deposit = deposit_df.iloc[0]['total_deposit'] if not deposit_df.empty and not pd.isna(deposit_df.iloc[0]['total_deposit']) else 0
             
             # Total installment - EXCLUDE sale_type_id = 3
@@ -379,7 +386,7 @@ GROUP BY {phase_groupby}, p.name
                 AND description = 'Instalment' 
                 AND deleted = 0
             """
-            installment_df = pd.read_sql(total_installment_query, engine)
+            installment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, total_installment_query)
             total_installment = installment_df.iloc[0]['total_installment'] if not installment_df.empty and not pd.isna(installment_df.iloc[0]['total_installment']) else 0
             
             # Get stands inventory data (for stands report)
@@ -398,7 +405,7 @@ GROUP BY {phase_groupby}, p.name
             GROUP BY {phase_groupby}, p.name
             ORDER BY p.name
             """
-            stands_df = pd.read_sql(stands_inventory_query, engine)
+            stands_df = cache_utils.cached_read_sql(session.get('user_id'), engine, stands_inventory_query)
             
             engine.dispose()
             
@@ -431,7 +438,7 @@ GROUP BY {phase_groupby}, p.name
         try:
             engine = create_engine(self.db_connection_string)
             query = "SELECT COUNT(*) as count FROM Projects WHERE deleted = 0"
-            result = pd.read_sql(query, engine)
+            result = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             
             return int(result.iloc[0]['count']) if not result.empty else 0
@@ -471,7 +478,7 @@ GROUP BY {phase_groupby}, p.name
             ORDER BY ta.termination_date DESC
             """
             
-            cancellations_df = pd.read_sql(cancellations_query, engine)
+            cancellations_df = cache_utils.cached_read_sql(session.get('user_id'), engine, cancellations_query)
             
             # Get summary data
             if not cancellations_df.empty:
@@ -521,7 +528,7 @@ GROUP BY {phase_groupby}, p.name
             ORDER BY MONTH(ca.registration_date)
             """
             
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             
             return df
@@ -728,14 +735,7 @@ GROUP BY {phase_groupby}, p.name
             bars2 = ax.bar([x + width/2 for x in x_pos], project_df['target_stands'], 
                           width, label='Target Stands', color='#e2c419', alpha=0.8)
             
-            # Add value labels on bars
-            for i, (bar, value) in enumerate(zip(bars1, project_df['stands_sold'])):
-                ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.5, 
-                        str(int(value)), ha='center', va='bottom', fontweight='bold')
-            
-            for i, (bar, value) in enumerate(zip(bars2, project_df['target_stands'])):
-                ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.5, 
-                        str(int(value)), ha='center', va='bottom', fontweight='bold')
+            # Do not add value labels on bars for cleaner print reports
             
             # Styling
             ax.set_xlabel('Projects', fontsize=12)
@@ -783,14 +783,7 @@ GROUP BY {phase_groupby}, p.name
             bars2 = ax.bar([x + width/2 for x in x_pos], project_df['target_value'], 
                           width, label='Target Sales Value', color='#ff6b6b', alpha=0.8)
             
-            # Add value labels on bars
-            for i, (bar, value) in enumerate(zip(bars1, project_df['stands_value'])):
-                ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + (bar.get_height() * 0.01), 
-                        f'${value:,.0f}', ha='center', va='bottom', fontweight='bold')
-            
-            for i, (bar, value) in enumerate(zip(bars2, project_df['target_value'])):
-                ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + (bar.get_height() * 0.01), 
-                        f'${value:,.0f}', ha='center', va='bottom', fontweight='bold')
+            # Do not add value labels on bars for cleaner print reports
             
             # Styling
             ax.set_xlabel('Projects', fontsize=12)
@@ -1466,7 +1459,7 @@ GROUP BY {phase_groupby}, p.name
                 """
                 
                 logger.info(f"Collections query: {collections_query}")
-                collections_df = pd.read_sql(collections_query, self.engine)
+                collections_df = cache_utils.cached_read_sql(session.get('user_id'), self.engine, collections_query)
                 logger.info(f"Collections data retrieved: {len(collections_df)} rows")
                 
                 if not collections_df.empty and len(collections_df) > 0:
@@ -2565,7 +2558,7 @@ GROUP BY {phase_groupby}, p.name
             GROUP BY YEAR(ca.registration_date)
             ORDER BY YEAR(ca.registration_date) DESC
             """
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             return df
         except Exception as e:
@@ -2595,7 +2588,7 @@ GROUP BY {phase_groupby}, p.name
             GROUP BY MONTH(ca.registration_date), MONTHNAME(ca.registration_date)
             ORDER BY MONTH(ca.registration_date)
             """
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             return df
         except Exception as e:
@@ -2627,7 +2620,7 @@ GROUP BY {phase_groupby}, p.name
             GROUP BY WEEK(ca.registration_date), YEAR(ca.registration_date)
             ORDER BY WEEK(ca.registration_date)
             """
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             return df
         except Exception as e:
@@ -2680,7 +2673,7 @@ GROUP BY {phase_groupby}, p.name
                 ORDER BY DATE(ca.registration_date)
                 """
             
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             return df
         except Exception as e:
@@ -2712,7 +2705,7 @@ GROUP BY {phase_groupby}, p.name
             GROUP BY a.id, a.first_name, a.last_name
             ORDER BY total_sales_value DESC
             """
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             return df
         except Exception as e:
@@ -2744,7 +2737,7 @@ GROUP BY {phase_groupby}, p.name
             GROUP BY p.id, p.project_name
             ORDER BY total_sales_value DESC
             """
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             engine.dispose()
             return df
         except Exception as e:
@@ -2772,7 +2765,7 @@ GROUP BY {phase_groupby}, p.name
                 GROUP BY s.general_plan_id, COALESCE(gp.name, 'Unassigned')
                 ORDER BY COALESCE(gp.name, 'Unassigned')
                 """)
-                total_stands_df = pd.read_sql(total_stands_query, connection)
+                total_stands_df = cache_utils.cached_read_sql(session.get('user_id'), connection, total_stands_query)
                 
                 # Get sold stands by general plan
                 sold_stands_query = text("""
@@ -2786,7 +2779,7 @@ GROUP BY {phase_groupby}, p.name
                 GROUP BY ca.general_plan_id, COALESCE(gp.name, 'Unassigned')
                 ORDER BY COALESCE(gp.name, 'Unassigned')
                 """)
-                sold_stands_df = pd.read_sql(sold_stands_query, connection)
+                sold_stands_df = cache_utils.cached_read_sql(session.get('user_id'), connection, sold_stands_query)
                 
                 # Get fully paid stands by general plan
                 fully_paid_query = text("""
@@ -2800,7 +2793,7 @@ GROUP BY {phase_groupby}, p.name
                 GROUP BY ca.general_plan_id, COALESCE(gp.name, 'Unassigned')
                 ORDER BY COALESCE(gp.name, 'Unassigned')
                 """)
-                fully_paid_df = pd.read_sql(fully_paid_query, connection)
+                fully_paid_df = cache_utils.cached_read_sql(session.get('user_id'), connection, fully_paid_query)
                 
                 # Get active stands by general plan
                 active_stands_query = text("""
@@ -2814,7 +2807,7 @@ GROUP BY {phase_groupby}, p.name
                 GROUP BY ca.general_plan_id, COALESCE(gp.name, 'Unassigned')
                 ORDER BY COALESCE(gp.name, 'Unassigned')
                 """)
-                active_stands_df = pd.read_sql(active_stands_query, connection)
+                active_stands_df = cache_utils.cached_read_sql(session.get('user_id'), connection, active_stands_query)
             
             engine.dispose()
             
@@ -3841,16 +3834,7 @@ GROUP BY {phase_groupby}, p.name
                     story.append(Spacer(1, 15))
                     p_sold, p_res, p_avail = 0, 0, 0
                     
-                    # 3. Project Chart (Broken down by Phase)
-                    # Pass phase_name as project_name to reuse existing chart functions for phase breakdown
-                    proj_sales_for_chart = proj_sales_df.copy()
-                    proj_sales_for_chart['project_name'] = proj_sales_for_chart['phase_name']
-                    
-                    st_chart = self.create_stands_vs_target_chart(proj_sales_for_chart, f"Stands Sold vs Target: {proj_name}")
-                    if st_chart:
-                        img_buf = io.BytesIO(st_chart.getvalue())
-                        story.append(Image(img_buf, width=6*inch, height=3.5*inch))
-                        story.append(Spacer(1, 15))
+                    # Project charts removed from per-project breakdown (tables only)
 
                     # 4. Stand Status Table (By Phase)
                     story.append(Paragraph(f"Stand Status Summary - {proj_name}", styles['Heading3']))
@@ -4149,7 +4133,7 @@ GROUP BY {phase_groupby}, p.name
             ORDER BY d.amount_due DESC
             """
             
-            debtors_df = pd.read_sql(debtors_query, engine, params=(start_date, end_date))
+            debtors_df = cache_utils.cached_read_sql(session.get('user_id'), engine, debtors_query, params=(start_date, end_date))
             
             if debtors_df is None or debtors_df.empty:
                 engine.dispose()
@@ -4341,7 +4325,7 @@ GROUP BY {phase_groupby}, p.name
             ORDER BY (total_deposit + total_installment) DESC
             """
 
-            project_df = pd.read_sql(project_query, engine)
+            project_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_query)
 
             # Compute amount due per project
             if not project_df.empty:
@@ -4367,7 +4351,7 @@ GROUP BY {phase_groupby}, p.name
             ORDER BY (total_deposit + total_installment) DESC
             """
 
-            agent_df = pd.read_sql(agent_query, engine)
+            agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, agent_query)
             if not agent_df.empty:
                 agent_df['total_collections'] = agent_df['total_deposit'].fillna(0) + agent_df['total_installment'].fillna(0)
                 agent_df['amount_due'] = agent_df['total_stands_value'].fillna(0) - agent_df['total_collections']
@@ -4549,7 +4533,7 @@ GROUP BY {phase_groupby}, p.name
             AND COLUMN_NAME = 'report_category'
             """)
             
-            result = pd.read_sql(check_table_query, engine)
+            result = cache_utils.cached_read_sql(session.get('user_id'), engine, check_table_query)
             
             # If report_category column doesn't exist, add it
             if result.empty:

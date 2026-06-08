@@ -1,9 +1,3 @@
-#!/usr/bin/env python3
-"""
-Verification script to check logo deployment setup
-Run this before building the EXE to ensure everything is configured correctly
-"""
-
 import os
 import sys
 from pathlib import Path

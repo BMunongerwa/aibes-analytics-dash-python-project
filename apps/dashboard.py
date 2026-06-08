@@ -2,6 +2,7 @@ import dash_bootstrap_components as dbc
 from dash import html, dcc, Input, Output, callback, State, ctx, no_update, dash_table, ALL
 from flask import session
 import pandas as pd
+from apps import cache_utils
 import datetime
 import json
 import numpy as np
@@ -234,7 +235,10 @@ def get_stands_statistics():
             COALESCE(SUM(sale_value), 0) AS total_value
         FROM Stands
         """
-        totals = pd.read_sql(totals_query, engine)
+        try:
+            totals = cache_utils.cached_read_sql(session.get('user_id'), engine, totals_query, params=None, cache_key='dashboard_totals', timeout=600)
+        except Exception:
+            totals = cache_utils.cached_read_sql(session.get('user_id'), engine, totals_query)
 
         sold_query = """
         SELECT
@@ -246,7 +250,10 @@ def get_stands_statistics():
         LEFT JOIN Stands s ON ca.stand_id = s.id
         WHERE ca.deleted = 0 AND ca.sale_type_id !=3
         """
-        sold = pd.read_sql(sold_query, engine)
+        try:
+            sold = cache_utils.cached_read_sql(session.get('user_id'), engine, sold_query, params=None, cache_key='dashboard_sold', timeout=600)
+        except Exception:
+            sold = cache_utils.cached_read_sql(session.get('user_id'), engine, sold_query)
         engine.dispose()
 
         if not totals.empty and not sold.empty:
@@ -317,8 +324,6 @@ layout = html.Div([
         html.Div(id="report-data-store", style={"display": "none"}),
         # storing welcome stats data for charts
         dcc.Store(id='welcome-stats-store', data={}),
-        dcc.Store(id='project-composite-bar-view-type', data='bar'),
-        dcc.Store(id='project-composite-bar-table-data', data=''),
         dcc.Interval(id='dashboard-welcome-flash-interval', interval=5000, n_intervals=0, max_intervals=1),
         html.Div(
             id='dashboard-welcome-flash-card',
@@ -362,9 +367,9 @@ layout = html.Div([
                                                     {"label": "Today", "value": "daily"},
                                                     {"label": "Last 7 Days", "value": "weekly"},
                                                     {"label": "This Year", "value": "yearly"},
-                                                    
+                                                    {"label": "All Time", "value": "alltime"},
                                                 ] + ([{"label": "Forecast", "value": "forecast"}] if ML_AVAILABLE else []),
-                                                value="yearly",
+                                                value="alltime",
                                                 inline=True,
                                                 className="modern-radio-group",
                                                 inputClassName="me-1",
@@ -406,18 +411,18 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Total Stand Value", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="total-stand-value", children="$0", className="fw-bold text-dark mb-0", style={"fontSize": "14px"}),
+                                        html.Div("Total Stand Value", className="text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem", "color":"#3195F2"}),
+                                        html.H3(id="total-stand-value", children="$0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small(id="stand-value-period", children="Period: --", className="text-muted me-2", style={"fontSize": "9px"}),
-                                            html.Div(id="stand-value-yoy", className="d-inline-block", style={"fontSize": "6px"})
+                                            html.Small(id="stand-value-period", children="Period: --", className="text-muted me-2", style={"fontSize": "6px"}),
+                                            html.Div(id="stand-value-yoy", className="d-inline-block", style={"fontSize": "3px"})
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
 
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className="shadow-lg h-100 py-1",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], id="total-stand-value-card")
                 ], width=12, md=6, lg=3, className="mb-4"),
@@ -429,17 +434,17 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Stands Sold", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="stands-sold-value", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "14px"}),
+                                        html.Div("Stands Sold", className="text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem", "color":"#3195F2"}),
+                                        html.H3(id="stands-sold-value", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small(id="stands-sold-period", children="Period: --", className="text-muted me-2", style={"fontSize": "9px"}),
-                                            html.Div(id="stands-sold-yoy", className="d-inline-block", style={"fontSize": "9px"})
+                                            html.Small(id="stands-sold-period", children="Period: --", className="text-muted me-2", style={"fontSize": "6px"}),
+                                            html.Div(id="stands-sold-yoy", className="d-inline-block", style={"fontSize": "3px"})
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className=" shadow-lg h-100 py-1 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], id="stands-sold-value-card")
                 ], width=12, md=6, lg=3, className="mb-4"),
@@ -451,17 +456,17 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Available Stands", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="stands-available-value", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "14px"}),
+                                        html.Div("Available Stands", className="text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem", "color":"#3195F2"}),
+                                        html.H3(id="stands-available-value", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small(id="stands-available-period", children="Period: --", className="text-muted me-2", style={"fontSize": "9px"}),
-                                            html.Div(id="stands-available-yoy", className="d-inline-block", style={"fontSize": "9px"})
+                                            html.Small(id="stands-available-period", children="Period: --", className="text-muted me-2", style={"fontSize": "6px"}),
+                                            html.Div(id="stands-available-yoy", className="d-inline-block", style={"fontSize": "3px"})
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className=" shadow-lg h-100 py-1 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], id="stands-available-value-card")
                 ], width=12, md=6, lg=3, className="mb-4"),
@@ -473,133 +478,22 @@ layout = html.Div([
                             dbc.CardBody([
                                 dbc.Row([
                                     dbc.Col([
-                                        html.Div("Reserved Stands", className="text-muted text-uppercase fw-bold mb-1", style={"fontSize": "0.7rem", "letterSpacing": "0.05rem"}),
-                                        html.H3(id="stands-reserved-value", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "14px"}),
+                                        html.Div("Reserved Stands", className="text-uppercase fw-bold mb-1", style={"fontSize": "0.5rem", "letterSpacing": "0.05rem", "color":"#3195F2"}),
+                                        html.H3(id="stands-reserved-value", children="0", className="fw-bold text-dark mb-0", style={"fontSize": "12px"}),
                                         html.Div([
-                                            html.Small(id="stands-reserved-period", children="Period: --", className="text-muted me-2", style={"fontSize": "12px"}),
-                                            html.Div(id="stands-reserved-yoy", className="d-inline-block", style={"fontSize": "12px"})
+                                            html.Small(id="stands-reserved-period", children="Period: --", className="text-muted me-2", style={"fontSize": "6px"}),
+                                            html.Div(id="stands-reserved-yoy", className="d-inline-block", style={"fontSize": "3px"})
                                         ], className="d-flex align-items-center mt-2")
                                     ]),
                                 ], align="center", className="no-gutters")
                             ]),
-                            className="border shadow-lg h-100 py-2 bg-white",
-                            style={"borderRadius": "0px"}
+                            className="shadow-lg h-100 py-1 bg-white",
+                            style={"borderRadius": "8px", "background-color": "white", "border-left": "8px solid #092F53"}
                         )
                     ], id="stands-reserved-value-card")
                 ], width=12, md=6, lg=3, className="mb-4"),
                 
-            ], className="mb-4"),
-            
-            # Welcome Charts Row - Moved from welcome page
-            dbc.Row([
-                # Stands Status Chart
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardBody([
-                            dcc.Graph(id='stands-status-chart', style={"height": "250px", "paddingBottom": "20px"}),
-                        ], className="p-4")
-                    ], className="shadow-lg", style={"borderRadius": "0px", "border": "none"}),
-                ], xs=12, sm=12, md=4, lg=3.5, className="mb-4"),
-                
-                # Square Meters Status Chart
-                dbc.Col([
-                    dbc.Card([
-
-                        dbc.CardBody([
-                            dcc.Graph(id='sqm-status-chart', style={"height": "250px", "paddingBottom": "20px"}),
-                        ], className="p-4")
-                    ], className="shadow-lg", style={"borderRadius": "0px", "border": "none"}),
-                ], xs=12, sm=12, md=4, lg=3.5, className="mb-4"),
-           
-                # Welcome Page Metrics Card
-                dbc.Col([
-                    dbc.Card([
-                        dbc.CardHeader([
-                            html.I(className="fas fa-info-circle me-2"),
-                            "All Time Overview"
-                        ], className="bg-gradient text-black", style={"background": "linear-gradient(135deg, #052c58 0%, #0d5a9e 100%)"}),
-                        dbc.CardBody([
-                            # Stands Progress Section
-                            html.Div([
-                                html.Div("Stands Progress", className="text-muted text-uppercase fw-bold mb-2", style={"fontSize": "9px", "letterSpacing": "0.05rem"}),
-                                dbc.Progress(
-                                    id="dashboard-stands-progress",
-                                    value=0,
-                                    label="0%",
-                                    color="primary",
-                                    className="mb-1",
-                                    style={"height": "10px"}
-                                ),
-                                html.Div([
-                                    html.Span("Sold: ", style={"fontSize": "9px", "color": "#28a745"}),
-                                    html.Span(id="dashboard-stands-sold-text", children="0", style={"fontSize": "9px", "color": "#28a745"}),
-                                    html.Span(" | Total: ", style={"fontSize": "9px", "color": "#6c757d"}),
-                                    html.Span(id="dashboard-total-stands-text", children="0", style={"fontSize": "9px", "color": "#6c757d"}),
-                                    html.Span(" | Remaining: ", style={"fontSize": "9px", "color": "#dc3545"}),
-                                    html.Span(id="dashboard-stands-remaining-text", children="0", style={"fontSize": "9px", "color": "#dc3545"}),
-                                ], style={"textAlign": "center"})
-                            ], className="mb-3"),
-                            
-                            # Value Progress Section
-                            html.Div([
-                                html.Div("Collections Progress", className="text-muted text-uppercase fw-bold mb-2", style={"fontSize": "9px", "letterSpacing": "0.05rem"}),
-                                dbc.Progress(
-                                    id="dashboard-value-progress",
-                                    value=0,
-                                    label="0%",
-                                    color="orange",
-                                    className="mb-1",
-                                    style={"height": "10px", "color": "orange"}
-                                ),
-                                html.Div([
-                                    html.Span("Collected: ", style={"fontSize": "9px", "color": "#28a745"}),
-                                    html.Span(id="dashboard-collections-text", children="$0", style={"fontSize": "9px", "color": "#28a745"}),
-                                    html.Span(" | Total Value: ", style={"fontSize": "9px", "color": "#6c757d"}),
-                                    html.Span(id="dashboard-total-value-text", children="$0", style={"fontSize": "9px", "color": "#6c757d"}),
-                                ], style={"textAlign": "center"})
-                            ], className="mb-3"),
-                            
-                            html.Div([
-                                html.Div("Square Meter Progress", className="text-muted text-uppercase fw-bold mb-2", style={"fontSize": "9px", "letterSpacing": "0.05rem"}),
-                                dbc.Progress(
-                                    id="dashboard-sqm-progress",
-                                    value=0,
-                                    label="0%",
-                                    color="#f00fce",
-                                    className="mb-1",
-                                    style={"height": "10px"}
-                                ),
-                                html.Div([
-                                    html.Span("Sold m²: ", style={"fontSize": "9px", "color": "#28a745"}),
-                                    html.Span(id="dashboard-sold-sqm-text", children="0", style={"fontSize": "9px", "color": "#28a745"}),
-                                    html.Span(" | Total m²: ", style={"fontSize": "9px", "color": "#6c757d"}),
-                                    html.Span(id="dashboard-total-sqm-text", children="0", style={"fontSize": "9px", "color": "#6c757d"}),
-                                ], style={"textAlign": "center"})
-                            ], className="mb-3"),
-                            
-                            # Hidden elements for callback compatibility
-                            html.Div(id="dashboard-total-stands", style={"display": "none"}),
-                            html.Div(id="dashboard-total-value", style={"display": "none"}),
-                            html.Div(id="dashboard-total-sqm", style={"display": "none"}),
-                            html.Div(id="dashboard-stands-sold", style={"display": "none"}),
-                            html.Div(id="dashboard-stands-remaining", style={"display": "none"}),
-                            html.Div(id="dashboard-collections", style={"display": "none"})
-                        ], className="p-3")
-                    ], className="shadow-lg", style={"borderRadius": "0px", "border": "none"}),
-                ], xs=12, sm=12, md=4, lg=4.5, className="mb-4"),
-            ], className="mb-4"),
-            
-            # Project Status Summary Chart - Moved to new row below
-            dbc.Row([
-                dbc.Col([
-                    dbc.Card([
-                        create_card_header([html.I(className="fas fa-chart-bar me-2", style={"fontSize": "12px"}), "All Time Project Stand Status"], "project-composite-bar"),
-                        dbc.CardBody([
-                            html.Div(id="project-composite-bar-content", style={"minHeight": "350px", "paddingBottom": "10px"})
-                        ])
-                    ], className="shadow-lg", style={"borderRadius": "0px", "border": "none"}),
-                ], width=12, className="mb-4"),
-            ], className="mb-4"),
+                ], className="mb-1"),
             
             # Consolidated Metrics Insights Card
             dbc.Row([
@@ -608,7 +502,7 @@ layout = html.Div([
                     dbc.Card([
                         create_card_header([html.I(className="fas fa-chart-line me-2",style={"fontSize": "12px"}), html.Span(id="chart-title")], "stands-sold"),
                         dbc.CardBody([
-                            html.Div(id="stands-sold-content", style={"minHeight": "350px", "paddingBottom": "10px"})
+                            html.Div(id="stands-sold-content", style={"minHeight": "300px", "paddingBottom": "8px"})
                         ])
                     ], className="shadow-lg h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
                 ], width=12, lg=8, className="mb-4"),
@@ -618,7 +512,7 @@ layout = html.Div([
                     dbc.Card([
                         create_card_header([html.I(className="fas fa-chart-pie me-2" ,style={"fontSize": "12px"}), "Payment Distribution"], "deposits-installments"),
                         dbc.CardBody([
-                            html.Div(id="deposits-installments-content", style={"minHeight": "350px", "paddingBottom": "10px"})
+                            html.Div(id="deposits-installments-content", style={"minHeight": "300px", "paddingBottom": "8px"})
                         ])
                     ], className="shadow-lg h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
                 ], width=12, lg=4, className="mb-4"),
@@ -633,36 +527,36 @@ layout = html.Div([
                     dbc.Card([
                         create_card_header([html.I(className="fas fa-chart-area me-2"), "Project Stands Sold Comparison"], "project-comparison"),
                         dbc.CardBody([
-                            html.Div(id="project-comparison-content", style={"minHeight": "400px", "paddingBottom": "10px"})
+                            html.Div(id="project-comparison-content", style={"minHeight": "340px", "paddingBottom": "8px"})
                         ])
                     ], className="shadow-lg h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
 
-                ], width=12, className="mb-4"),  
-            ], className="g-4"),
+                ], width=12, className="mb-3"),  
+            ], className="g-3"),
             
             # Sales by Agent
-            dbc.Row([
+            dbc.Row([ 
                 dbc.Col([
                     dbc.Card([
                         create_card_header_with_toggle([html.I(className="fas fa-user-tie me-2"), "Sales by Agent"], "dashboard-agent-sales"),
                         dbc.CardBody([
-                            html.Div(id="dashboard-agent-sales-content", style={"minHeight": "350px", "paddingBottom": "10px"})
+                            html.Div(id="dashboard-agent-sales-content", style={"minHeight": "300px", "paddingBottom": "8px"})
                         ])
                     ], className="shadow-lg h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
 
-                ],width=12, lg=8, className="mb-4"),
+                ],width=12, lg=8, className="mb-3"),
                 # Customer Account Status Chart )
                 dbc.Col([
                     dbc.Card([
                         create_card_header_with_toggle([html.I(className="fas fa-users me-2"), "Customer Account Status"], "customer-account-status"),
                         dbc.CardBody([
-                            html.Div(id="customer-account-status-content", style={"minHeight": "350px", "paddingBottom": "10px"})
+                            html.Div(id="customer-account-status-content", style={"minHeight": "300px", "paddingBottom": "8px"})
                         ])
                     ], className="shadow-lg h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
-                ], width=12, lg=4, className="mb-4")
-            ], className="g-4"),
+                ], width=12, lg=4, className="mb-3")
+            ], className="g-3"),
 
-        ], className="mt-2", fluid=True, style={"paddingTop": "20px"})  
+        ], className="mt-2", fluid=True, style={"paddingTop": "2px"})  
     ], className="bg-light py-1", id="main-content"),
     
     # KPI modals removed: analysis is now shown inline in metric cards
@@ -880,8 +774,8 @@ def update_daily_collections(filter_data):
           AND DATE(transaction_date) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)
         """
         
-        today_df = pd.read_sql(today_query, engine)
-        yesterday_df = pd.read_sql(yesterday_query, engine)
+        today_df = cache_utils.cached_read_sql(session.get('user_id'), engine, today_query)
+        yesterday_df = cache_utils.cached_read_sql(session.get('user_id'), engine, yesterday_query)
         
         today_amount = float(today_df.iloc[0]['total_collections']) if not today_df.empty else 0
         yesterday_amount = float(yesterday_df.iloc[0]['total_collections']) if not yesterday_df.empty else 0
@@ -1008,6 +902,12 @@ def update_stands_sold_graph_modal(n_clicks, time_filter, selected_year, table_d
             FROM customer_accounts ca
             WHERE ca.registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND ca.deleted = 0 AND ca.sale_type_id != 3
             """
+        elif time_filter == "alltime":
+            query = f"""
+            SELECT COUNT(*) AS total_sold, SUM(stand_value) AS total_value
+            FROM customer_accounts ca
+            WHERE ca.deleted = 0 AND ca.sale_type_id != 3
+            """
         else:  # daily
             query = f"""
             SELECT COUNT(*) AS total_sold, SUM(stand_value) AS total_value
@@ -1015,13 +915,13 @@ def update_stands_sold_graph_modal(n_clicks, time_filter, selected_year, table_d
             WHERE DATE(ca.registration_date) = CURDATE() AND ca.deleted = 0 AND ca.sale_type_id != 3
             """
         
-        df = pd.read_sql(query, engine)
+        df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         engine.dispose()
         
         total_sold = int(df.iloc[0]['total_sold']) if not df.empty else 0
         total_value = float(df.iloc[0]['total_value']) if not df.empty and df.iloc[0]['total_value'] else 0
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         # Calculate average stand value
         avg_stand_value = (total_value / total_sold) if total_sold > 0 else 0
@@ -1120,6 +1020,17 @@ def update_deposits_graph_modal(n_clicks, time_filter, selected_year, table_data
             FROM customer_account_invoices
             WHERE transaction_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND description = 'Instalment' AND deleted = 0
             """
+        elif time_filter == "alltime":
+            deposit_query = f"""
+            SELECT SUM(amount) AS total_deposit
+            FROM customer_account_invoices
+            WHERE description = 'Deposit' AND deleted = 0
+            """
+            installment_query = f"""
+            SELECT SUM(amount) AS total_installment
+            FROM customer_account_invoices
+            WHERE description = 'Instalment' AND deleted = 0
+            """
         else:  # daily
             deposit_query = f"""
             SELECT SUM(amount) AS total_deposit
@@ -1132,15 +1043,15 @@ def update_deposits_graph_modal(n_clicks, time_filter, selected_year, table_data
             WHERE DATE(transaction_date) = CURDATE() AND description = 'Instalment' AND deleted = 0
             """
         
-        deposit_df = pd.read_sql(deposit_query, engine)
-        installment_df = pd.read_sql(installment_query, engine)
+        deposit_df = cache_utils.cached_read_sql(session.get('user_id'), engine, deposit_query)
+        installment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, installment_query)
         
         deposits = float(deposit_df.iloc[0]['total_deposit']) if not deposit_df.empty and deposit_df.iloc[0]['total_deposit'] else 0
         installments = float(installment_df.iloc[0]['total_installment']) if not installment_df.empty and installment_df.iloc[0]['total_installment'] else 0
         
         engine.dispose()
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         total_collected = deposits + installments
         deposit_percent = (deposits / total_collected * 100) if total_collected > 0 else 0
@@ -1238,6 +1149,16 @@ def update_project_comparison_graph_modal(n_clicks, time_filter, selected_year, 
             ORDER BY stands_sold DESC
             LIMIT 5
             """
+        elif time_filter == "alltime":
+            query = f"""
+            SELECT p.name AS project_name, COUNT(*) AS stands_sold, SUM(ca.stand_value) AS total_value
+            FROM customer_accounts ca
+            JOIN Projects p ON ca.project_id = p.id
+            WHERE ca.deleted = 0 AND ca.sale_type_id != 3
+            GROUP BY p.name
+            ORDER BY stands_sold DESC
+            LIMIT 5
+            """
         else:  # daily
             query = f"""
             SELECT p.name AS project_name, COUNT(*) AS stands_sold, SUM(ca.stand_value) AS total_value
@@ -1249,10 +1170,10 @@ def update_project_comparison_graph_modal(n_clicks, time_filter, selected_year, 
             LIMIT 5
             """
         
-        df = pd.read_sql(query, engine)
+        df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         engine.dispose()
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         if df.empty:
             return html.P("No project data available for the selected period.")
@@ -1338,6 +1259,15 @@ def update_dashboard_agent_sales_graph_modal(n_clicks, time_filter, selected_yea
             ORDER BY total_value DESC
             LIMIT 5
             """
+        elif time_filter == "alltime":
+            query = f"""
+            SELECT ca.agent_name, COUNT(*) AS stands_sold, SUM(ca.stand_value) AS total_value
+            FROM customer_accounts ca
+            WHERE ca.deleted = 0 AND ca.sale_type_id != 3 AND ca.agent_name IS NOT NULL AND ca.agent_name != ''
+            GROUP BY ca.agent_name
+            ORDER BY total_value DESC
+            LIMIT 5
+            """
         else:  # daily
             query = f"""
             SELECT ca.agent_name, COUNT(*) AS stands_sold, SUM(ca.stand_value) AS total_value
@@ -1348,10 +1278,10 @@ def update_dashboard_agent_sales_graph_modal(n_clicks, time_filter, selected_yea
             LIMIT 5
             """
         
-        df = pd.read_sql(query, engine)
+        df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         engine.dispose()
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         if df.empty:
             return html.P("No agent sales data available for the selected period.")
@@ -1447,6 +1377,20 @@ def update_customer_account_status_graph_modal(n_clicks, time_filter, selected_y
             WHERE registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND deleted = 0
             GROUP BY account_status
             """
+        elif time_filter == "alltime":
+            query = f"""
+            SELECT 
+                CASE 
+                    WHEN account_status = 'active' THEN 'Active'
+                    WHEN account_status = 'inactive' THEN 'Inactive'
+                    WHEN account_status = 'suspended' THEN 'Suspended'
+                    ELSE 'Other'
+                END AS status,
+                COUNT(*) AS count
+            FROM customer_accounts
+            WHERE deleted = 0
+            GROUP BY account_status
+            """
         else:  # daily
             query = f"""
             SELECT 
@@ -1462,10 +1406,10 @@ def update_customer_account_status_graph_modal(n_clicks, time_filter, selected_y
             GROUP BY account_status
             """
         
-        df = pd.read_sql(query, engine)
+        df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         engine.dispose()
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         if df.empty:
             return html.P("No account status data available for the selected period.")
@@ -1548,6 +1492,7 @@ def update_chart_title(time_filter, selected_year):
         "daily": "Hourly Stands Sales Trend",
         "weekly": "Daily Stands Sales Trend (Last 7 Days)",
         "yearly": f"Monthly Stands Sales Trend ({year})",
+        "alltime": "All Time Stands Sales Trend (Year-over-Year)",
         "forecast": f"Monthly Forecast for {year}" if ML_AVAILABLE else f"Monthly Trend ({year})"
     }
     return title_map.get(time_filter, "Stands Sales Trend")
@@ -1883,6 +1828,9 @@ def render_deposits_content(view_type, time_filter, selected_year):
         elif time_filter == "weekly":
             date_condition = "registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
             transaction_date_condition = "transaction_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
+        elif time_filter == "alltime":
+            date_condition = "1=1"
+            transaction_date_condition = "1=1"
         else:
             date_condition = f"YEAR(registration_date) = {year}"
             transaction_date_condition = f"YEAR(transaction_date) = {year}"
@@ -1894,7 +1842,7 @@ def render_deposits_content(view_type, time_filter, selected_year):
             FROM customer_accounts
             WHERE {date_condition} AND deleted = 0
             """
-            deposit_df = pd.read_sql(total_deposit_query, engine)
+            deposit_df = cache_utils.cached_read_sql(session.get('user_id'), engine, total_deposit_query)
             current_deposit = deposit_df.iloc[0]['total_deposit'] if not deposit_df.empty and not pd.isna(deposit_df.iloc[0]['total_deposit']) else 0
         except Exception as e:
             print(f"Deposit query error: {e}")
@@ -1907,7 +1855,7 @@ def render_deposits_content(view_type, time_filter, selected_year):
             FROM customer_account_invoices
             WHERE {transaction_date_condition} AND description = 'Instalment' AND deleted = 0
             """
-            installment_df = pd.read_sql(total_installment_query, engine)
+            installment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, total_installment_query)
             current_installment = installment_df.iloc[0]['total_installment'] if not installment_df.empty and not pd.isna(installment_df.iloc[0]['total_installment']) else 0
         except Exception as e:
             print(f"Installment query error: {e}")
@@ -2023,7 +1971,110 @@ def render_stands_content(view_type, time_filter, selected_year):
         ], className="text-center p-3"), table_data_store]
     
     try:
-        if time_filter == "yearly" or time_filter == "forecast":
+        if time_filter == "alltime":
+            # All time year-over-year comparison
+            trend_query = """
+            SELECT 
+                YEAR(registration_date) AS year,
+                COUNT(customer_id) AS total_stands_sold,
+                SUM(stand_value) AS total_sales_value
+            FROM customer_accounts
+            WHERE deleted = 0 AND sale_type_id != 3
+            GROUP BY YEAR(registration_date)
+            ORDER BY year DESC
+            """
+            trend_df = cache_utils.cached_read_sql(session.get('user_id'), engine, trend_query)
+            
+            if trend_df.empty:
+                if view_type == "table":
+                    return [html.Div("No data available", className="text-center p-3"), table_data_store]
+                fig = go.Figure()
+                fig.update_layout(
+                    title="No Data Available",
+                    height=250,
+                    margin=dict(l=40, r=20, t=40, b=40)
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+
+            current_year = datetime.datetime.now().year
+            trend_df = trend_df[trend_df['year'] <= current_year]
+            start_year = int(trend_df['year'].min())
+            all_years = list(range(start_year, current_year + 1))
+            year_df = pd.DataFrame({'year': all_years})
+            trend_df = year_df.merge(trend_df, on='year', how='left').fillna(0)
+            trend_df['year'] = trend_df['year'].astype(int)
+            trend_df['total_stands_sold'] = trend_df['total_stands_sold'].astype(int)
+            trend_df['total_sales_value'] = trend_df['total_sales_value'].astype(float)
+            
+            if view_type == "table":
+                table_data = pd.DataFrame({
+                    'Year': trend_df['year'].astype(int),
+                    'Stands Sold': trend_df['total_stands_sold'].astype(int)
+                })
+                table_data['Sales Value ($)'] = trend_df['total_sales_value'].apply(lambda x: f"${x:,.2f}" if pd.notnull(x) and x > 0 else "$0.00")
+                table_data_store = table_data.to_json(orient='split')
+                
+                return [dash_table.DataTable(
+                    data=table_data.to_dict('records'),
+                    columns=[{"name": i, "id": i} for i in table_data.columns],
+                    style_table={'overflowX': 'auto'},
+                    style_cell={
+                        'textAlign': 'left',
+                        'padding': '10px',
+                        'fontSize': '14px'
+                    },
+                    style_header={
+                        'backgroundColor': '#0F3559',
+                        'color': 'white',
+                        'fontWeight': 'bold'
+                    },
+                    style_data_conditional=[
+                        {
+                            'if': {'row_index': 'odd'},
+                            'backgroundColor': 'rgb(248, 248, 248)'
+                        }
+                    ]
+                ), table_data_store]
+            elif view_type == "bar":
+                x_data = trend_df['year'].astype(str).tolist()
+                y_data = trend_df['total_stands_sold'].tolist()
+                
+                fig = go.Figure(data=[go.Bar(
+                    x=x_data,
+                    y=y_data,
+                    marker_color="#007bff",
+                    text=y_data,
+                    textposition='auto'
+                )])
+                fig.update_layout(
+                    xaxis_title='Year',
+                    yaxis_title='Stands Sold',
+                    height=250,
+                    margin=dict(l=40, r=20, t=40, b=40)
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+            else:
+                x_data = trend_df['year'].astype(str).tolist()
+                y_data = trend_df['total_stands_sold'].tolist()
+                
+                fig = go.Figure(data=[go.Scatter(
+                    x=x_data,
+                    y=y_data,
+                    mode='lines+markers',
+                    fill='tozeroy',
+                    name='Stands Sold',
+                    line=dict(color="#4ECDC4", width=3),
+                    marker=dict(size=8)
+                )])
+                fig.update_layout(
+                    xaxis_title='Year',
+                    yaxis_title='Stands Sold',
+                    height=250,
+                    margin=dict(l=40, r=20, t=40, b=40)
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+                
+        elif time_filter == "yearly" or time_filter == "forecast":
             # Updated query to include sales value
             trend_query = f"""
             SELECT 
@@ -2035,7 +2086,7 @@ def render_stands_content(view_type, time_filter, selected_year):
             GROUP BY MONTH(registration_date)
             ORDER BY month
             """
-            trend_df = pd.read_sql(trend_query, engine)
+            trend_df = cache_utils.cached_read_sql(session.get('user_id'), engine, trend_query)
             
             all_months = pd.DataFrame({'month': range(1, 13)})
             trend_df = all_months.merge(trend_df, on='month', how='left').fillna(0)
@@ -2262,7 +2313,7 @@ def render_stands_content(view_type, time_filter, selected_year):
             GROUP BY DATE(registration_date)
             ORDER BY day
             """
-            trend_df = pd.read_sql(trend_query, engine)
+            trend_df = cache_utils.cached_read_sql(session.get('user_id'), engine, trend_query)
             
             end_date = datetime.date.today()
             start_date = end_date - datetime.timedelta(days=6)
@@ -2356,7 +2407,7 @@ def render_stands_content(view_type, time_filter, selected_year):
             GROUP BY HOUR(registration_date)
             ORDER BY hour
             """
-            trend_df = pd.read_sql(trend_query, engine)
+            trend_df = cache_utils.cached_read_sql(session.get('user_id'), engine, trend_query)
             
             all_hours = pd.DataFrame({'hour': range(24)})
             trend_df = all_hours.merge(trend_df, on='hour', how='left').fillna(0)
@@ -2489,7 +2540,7 @@ def render_dashboard_agent_sales_content(view_type, time_filter, selected_year):
         GROUP BY ca.agent_name, p.name
         ORDER BY ca.agent_name, p.name
         """
-        agent_df = pd.read_sql(agent_query, engine)
+        agent_df = cache_utils.cached_read_sql(session.get('user_id'), engine, agent_query)
         
         if agent_df.empty:
             return [html.Div([
@@ -2672,7 +2723,7 @@ def render_customer_account_status_content(view_type, time_filter, selected_year
         GROUP BY status
         ORDER BY count DESC
         """
-        status_df = pd.read_sql(status_query, engine)
+        status_df = cache_utils.cached_read_sql(session.get('user_id'), engine, status_query)
         
         if status_df.empty:
             return [html.Div([
@@ -2816,7 +2867,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
             GROUP BY p.name, HOUR(ca.registration_date)
             ORDER BY p.name, hour
             """
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             
             if df.empty:
                 if view_type == "table":
@@ -2824,7 +2875,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 fig = go.Figure()
                 fig.update_layout(
                     title="No Project Data Available for Today",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40)
                 )
                 return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
@@ -2890,7 +2941,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 projects = df['project_name'].unique()
                 
                 # Define color palette
-                colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9']
+                colors =["#042457", "#042862", "#1D4E9C", "#2785F1", "#4DB6F8", "#0826BD", "#4562EF", "#0E9484", "#27ECE6", "#98F5E3"]
                 
                 # For each hour, create grouped bars for each project
                 for i, project in enumerate(projects):
@@ -2913,7 +2964,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                     title="Project Sales Value Comparison - Hourly Grouped (Today)",
                     xaxis_title="Hour",
                     yaxis_title="Sales Value ($)",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40),
                     barmode='group'
                 )
@@ -2925,11 +2976,13 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 # Get unique projects
                 projects = df['project_name'].unique()
                 
-                # Define color palette with transparency for blending
-                colors = ['rgba(255, 107, 107, 0.7)', 'rgba(78, 205, 196, 0.7)', 'rgba(69, 183, 209, 0.7)', 
-                         'rgba(150, 206, 180, 0.7)', 'rgba(255, 234, 167, 0.7)', 'rgba(221, 160, 221, 0.7)', 
-                         'rgba(152, 216, 200, 0.7)', 'rgba(247, 220, 111, 0.7)', 'rgba(187, 143, 206, 0.7)', 
-                         'rgba(133, 193, 233, 0.7)']
+                # Deep-blue palette with transparency for blending (consistent shades)
+                colors = [
+                    'rgba(4,36,87,0.7)', 'rgba(4,40,98,0.7)', 'rgba(29,78,156,0.7)',
+                    'rgba(39,133,241,0.7)', 'rgba(77,182,248,0.7)', 'rgba(8,38,189,0.7)',
+                    'rgba(69,98,239,0.7)', 'rgba(14,148,132,0.7)', 'rgba(39,236,230,0.7)',
+                    'rgba(152,245,227,0.7)'
+                ]
                 
                 for i, project in enumerate(projects):
                     project_data = df[df['project_name'] == project]
@@ -2959,7 +3012,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                     title="Project Sales Value Comparison - Hourly (Today)",
                     xaxis_title="Hour",
                     yaxis_title="Sales Value ($)",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40),
                     hovermode='closest',  # Only show tooltip for closest point
                     plot_bgcolor='rgba(0,0,0,0)',
@@ -2981,7 +3034,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
             GROUP BY p.name, DATE(ca.registration_date)
             ORDER BY p.name, day
             """
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             
             if df.empty:
                 if view_type == "table":
@@ -2989,7 +3042,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 fig = go.Figure()
                 fig.update_layout(
                     title="No Project Data Available for Last 7 Days",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40)
                 )
                 return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
@@ -3059,7 +3112,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 projects = df['project_name'].unique()
                 
                 # Define color palette
-                colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9']
+                colors =["#042457", "#042862", "#1D4E9C", "#2785F1", "#4DB6F8", "#0826BD", "#4562EF", "#0E9484", "#27ECE6", "#98F5E3"]
                 
                 # Convert dates to string for grouping
                 df['day_str'] = pd.to_datetime(df['day']).dt.date.apply(lambda x: x.strftime('%a %m/%d'))
@@ -3085,7 +3138,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                     title="Project Sales Value Comparison - Daily Grouped (Last 7 Days)",
                     xaxis_title="Day",
                     yaxis_title="Sales Value ($)",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40),
                     barmode='group'
                 )
@@ -3097,11 +3150,13 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 # Get unique projects
                 projects = df['project_name'].unique()
                 
-                # Define color palette with transparency for blending
-                colors = ['rgba(255, 107, 107, 0.7)', 'rgba(78, 205, 196, 0.7)', 'rgba(69, 183, 209, 0.7)', 
-                         'rgba(150, 206, 180, 0.7)', 'rgba(255, 234, 167, 0.7)', 'rgba(221, 160, 221, 0.7)', 
-                         'rgba(152, 216, 200, 0.7)', 'rgba(247, 220, 111, 0.7)', 'rgba(187, 143, 206, 0.7)', 
-                         'rgba(133, 193, 233, 0.7)']
+                # Deep-blue palette with transparency for blending (consistent shades)
+                colors = [
+                    'rgba(4,36,87,0.7)', 'rgba(4,40,98,0.7)', 'rgba(29,78,156,0.7)',
+                    'rgba(39,133,241,0.7)', 'rgba(77,182,248,0.7)', 'rgba(8,38,189,0.7)',
+                    'rgba(69,98,239,0.7)', 'rgba(14,148,132,0.7)', 'rgba(39,236,230,0.7)',
+                    'rgba(152,245,227,0.7)'
+                ]
                 
                 for i, project in enumerate(projects):
                     project_data = df[df['project_name'] == project]
@@ -3132,9 +3187,170 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                     title="Project Sales Value Comparison - Daily (Last 7 Days)",
                     xaxis_title="Day",
                     yaxis_title="Sales Value ($)",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40),
                     hovermode='closest',  # Only show tooltip for closest point
+                    plot_bgcolor='rgba(0,0,0,0)',
+                    paper_bgcolor='rgba(0,0,0,0)'
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+        
+        elif time_filter == "alltime":
+            # Year-over-year comparison for all time
+            query = """
+            SELECT 
+                p.name AS project_name,
+                YEAR(ca.registration_date) AS year,
+                MONTH(ca.registration_date) AS month,
+                COUNT(customer_id) AS stands_sold,
+                SUM(ca.stand_value) AS sales_value
+            FROM customer_accounts ca
+            INNER JOIN Projects p ON ca.project_id = p.id
+            WHERE deleted = 0 AND sale_type_id != 3
+            GROUP BY p.name, YEAR(ca.registration_date), MONTH(ca.registration_date)
+            ORDER BY p.name, year, month
+            """
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
+            
+            if df.empty:
+                if view_type == "table":
+                    return [html.Div("No data available", className="text-center p-3"), table_data_store]
+                fig = go.Figure()
+                fig.update_layout(
+                    title="No Project Data Available",
+                    height=350,
+                    margin=dict(l=40, r=20, t=40, b=40)
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+            
+            # Get unique years and months for x-axis
+            current_year = datetime.datetime.now().year
+            start_year = int(df['year'].min())
+            all_years = list(range(start_year, current_year + 1))
+            df = df[df['year'] <= current_year]
+            all_years_df = pd.DataFrame({'year': all_years})
+            df = all_years_df.merge(df, on='year', how='left').fillna(0)
+            df['year'] = df['year'].astype(int)
+            df['stands_sold'] = df['stands_sold'].astype(int)
+            df['sales_value'] = df['sales_value'].astype(float)
+            years = all_years
+            months = list(range(1, 13))
+            month_labels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                           'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+            
+            if view_type == "table":
+                # Create pivot table with years as columns and months as rows
+                projects = df['project_name'].unique()
+                table_data = []
+                
+                for project in projects:
+                    project_df = df[df['project_name'] == project]
+                    for month in months:
+                        row = {'Project': project, 'Month': month_labels[month-1]}
+                        for year in years:
+                            year_month_data = project_df[(project_df['year'] == year) & (project_df['month'] == month)]
+                            sales_value = year_month_data['sales_value'].sum() if not year_month_data.empty else 0
+                            row[f"{year}"] = f"${sales_value:,.2f}" if sales_value > 0 else "$0.00"
+                        table_data.append(row)
+                
+                table_df = pd.DataFrame(table_data)
+                table_data_store = table_df.to_json(orient='split')
+                
+                return [dash_table.DataTable(
+                    data=table_df.to_dict('records'),
+                    columns=[{"name": i, "id": i} for i in table_df.columns],
+                    style_table={'overflowX': 'auto'},
+                    style_cell={
+                        'textAlign': 'left',
+                        'padding': '8px',
+                        'fontSize': '11px',
+                        'minWidth': '80px',
+                        'width': '80px',
+                        'maxWidth': '80px'
+                    },
+                    style_header={
+                        'backgroundColor': '#0F3559',
+                        'color': 'white',
+                        'fontWeight': 'bold'
+                    },
+                    style_data_conditional=[
+                        {
+                            'if': {'row_index': 'odd'},
+                            'backgroundColor': 'rgb(248, 248, 248)'
+                        }
+                    ],
+                    page_size=15
+                ), table_data_store]
+            elif view_type == "bar":
+                # Create grouped bar chart comparing years
+                fig = go.Figure()
+                
+                projects = df['project_name'].unique()
+                colors = ["#042457", "#042862", "#1D4E9C", "#2785F1", "#4DB6F8", "#0826BD", "#4562EF", "#0E9484", "#27ECE6", "#98F5E3"]
+                
+                for proj_idx, project in enumerate(projects):
+                    project_df = df[df['project_name'] == project]
+                    
+                    # Group by year and get total sales
+                    year_sales = project_df.groupby('year')['sales_value'].sum().sort_index()
+                    
+                    fig.add_trace(go.Bar(
+                        x=year_sales.index.astype(str),
+                        y=year_sales.values,
+                        name=project,
+                        marker_color=colors[proj_idx % len(colors)],
+                        text=[f"${val:,.0f}" for val in year_sales.values],
+                        textposition='auto'
+                    ))
+                
+                fig.update_layout(
+                    title="Project Sales Value Comparison - Year-over-Year",
+                    xaxis_title="Year",
+                    yaxis_title="Sales Value ($)",
+                    height=350,
+                    margin=dict(l=40, r=20, t=40, b=40),
+                    barmode='group'
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+            else:
+                # Create area chart showing trend by year with blue shades
+                fig = go.Figure()
+                
+                projects = df['project_name'].unique()
+                colors = [
+                    'rgba(4,36,87,0.7)', 'rgba(4,40,98,0.7)', 'rgba(29,78,156,0.7)',
+                    'rgba(39,133,241,0.7)', 'rgba(30,144,255,0.7)', 'rgba(13,110,253,0.7)',
+                    'rgba(49,130,206,0.7)', 'rgba(70,130,180,0.7)', 'rgba(100,149,237,0.7)',
+                    'rgba(135,206,250,0.7)'
+                ]
+                
+                for proj_idx, project in enumerate(projects):
+                    project_df = df[df['project_name'] == project]
+                    
+                    # Group by year and get total sales
+                    year_sales = project_df.groupby('year')['sales_value'].sum().reindex(all_years, fill_value=0)
+                    
+                    fig.add_trace(go.Scatter(
+                        x=[str(y) for y in all_years],
+                        y=year_sales.values,
+                        mode='lines',
+                        name=project,
+                        line=dict(width=2, color=colors[proj_idx % len(colors)].replace('0.7', '1')),
+                        fill='tozeroy',
+                        fillcolor=colors[proj_idx % len(colors)],
+                        hovertemplate='<b>%{fullData.name}</b><br>' +
+                                     'Year: %{x}<br>' +
+                                     'Sales Value: $%{y:,.2f}<br>' +
+                                     '<extra></extra>'
+                    ))
+                
+                fig.update_layout(
+                    title="Project Sales Value Trend - All Time (Year-over-Year)",
+                    xaxis_title="Year",
+                    yaxis_title="Sales Value ($)",
+                    height=350,
+                    margin=dict(l=40, r=20, t=40, b=40),
+                    hovermode='closest',
                     plot_bgcolor='rgba(0,0,0,0)',
                     paper_bgcolor='rgba(0,0,0,0)'
                 )
@@ -3154,7 +3370,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
             GROUP BY p.name, MONTH(ca.registration_date)
             ORDER BY p.name, month
             """
-            df = pd.read_sql(query, engine)
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
             
             if df.empty:
                 if view_type == "table":
@@ -3162,7 +3378,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 fig = go.Figure()
                 fig.update_layout(
                     title=f"No Project Data Available for {year}",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40)
                 )
                 return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
@@ -3229,7 +3445,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 projects = df['project_name'].unique()
                 
                 # Define color palette
-                colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E9']
+                colors = ["#042457", "#042862", "#1D4E9C", "#2785F1", "#4DB6F8", "#0826BD", "#4562EF", "#0E9484", "#27ECE6", "#98F5E3"]
                 
                 # For each month, create grouped bars for each project
                 for i, project in enumerate(projects):
@@ -3252,7 +3468,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                     title=f"Project Sales Value Comparison - Monthly Grouped ({year})",
                     xaxis_title="Month",
                     yaxis_title="Sales Value ($)",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40),
                     barmode='group'
                 )
@@ -3264,11 +3480,13 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                 # Get unique projects
                 projects = df['project_name'].unique()
                 
-                # Define color palette with transparency for blending
-                colors = ['rgba(255, 107, 107, 0.7)', 'rgba(78, 205, 196, 0.7)', 'rgba(69, 183, 209, 0.7)', 
-                         'rgba(150, 206, 180, 0.7)', 'rgba(255, 234, 167, 0.7)', 'rgba(221, 160, 221, 0.7)', 
-                         'rgba(152, 216, 200, 0.7)', 'rgba(247, 220, 111, 0.7)', 'rgba(187, 143, 206, 0.7)', 
-                         'rgba(133, 193, 233, 0.7)']
+                # Deep-blue palette with transparency for blending (consistent shades)
+                colors = [
+                    'rgba(4,36,87,0.7)', 'rgba(4,40,98,0.7)', 'rgba(29,78,156,0.7)',
+                    'rgba(39,133,241,0.7)', 'rgba(77,182,248,0.7)', 'rgba(8,38,189,0.7)',
+                    'rgba(69,98,239,0.7)', 'rgba(14,148,132,0.7)', 'rgba(39,236,230,0.7)',
+                    'rgba(152,245,227,0.7)'
+                ]
                 
                 for i, project in enumerate(projects):
                     project_data = df[df['project_name'] == project]
@@ -3298,7 +3516,7 @@ def render_project_comparison_content(view_type, time_filter, selected_year):
                     title=f"Project Sales Value Comparison - Monthly ({year})",
                     xaxis_title="Month",
                     yaxis_title="Sales Value ($)",
-                    height=600,  # Increased height
+                    height=350,
                     margin=dict(l=40, r=20, t=40, b=40),
                     hovermode='closest',  # Only show tooltip for closest point
                     plot_bgcolor='rgba(0,0,0,0)',
@@ -3354,6 +3572,7 @@ def update_dashboard_metrics(time_filter, selected_year):
         "daily": "Today",
         "weekly": "Last 7 Days",
         "yearly": f"Year: {year}",
+        "alltime": "All Time",
         "forecast": f"Forecast for {year}" if ML_AVAILABLE else f"Year: {year}"
     }
     
@@ -3390,6 +3609,12 @@ def update_dashboard_metrics(time_filter, selected_year):
             previous_condition = "registration_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY) AND registration_date < DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
             current_transaction_condition = "transaction_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
             previous_transaction_condition = "transaction_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY) AND transaction_date < DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
+        elif time_filter == "alltime":
+            # All time vs Previous year
+            current_condition = "1=1"  # All records
+            previous_condition = f"YEAR(registration_date) = {year - 1}"  # Compare with previous year
+            current_transaction_condition = "1=1"  # All records
+            previous_transaction_condition = f"YEAR(transaction_date) = {year - 1}"  # Compare with previous year
         else:
             # Yearly comparisons
             current_condition = f"YEAR(registration_date) = {year}"
@@ -3405,7 +3630,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM customer_accounts
             WHERE {current_condition} AND deleted = 0 AND sale_type_id != 3
             """
-            stand_value_df = pd.read_sql(total_stand_value_query, engine)
+            stand_value_df = cache_utils.cached_read_sql(session.get('user_id'), engine, total_stand_value_query)
             current_stand_value = stand_value_df.iloc[0]['total_sale_value'] if not stand_value_df.empty and not pd.isna(stand_value_df.iloc[0]['total_sale_value']) else 0
         except Exception as e:
             print(f"Stand value query error: {e}")
@@ -3419,7 +3644,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM customer_accounts
             WHERE {current_condition} AND deleted = 0 AND sale_type_id != 3
             """
-            stands_sold_df = pd.read_sql(stands_sold_query, engine)
+            stands_sold_df = cache_utils.cached_read_sql(session.get('user_id'), engine, stands_sold_query)
             current_stands_sold = stands_sold_df.iloc[0]['total_stands_sold'] if not stands_sold_df.empty and not pd.isna(stands_sold_df.iloc[0]['total_stands_sold']) else 0
         except Exception as e:
             print(f"Stands sold query error: {e}")
@@ -3433,7 +3658,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM Stands
             WHERE {current_condition} AND available = 1 AND to_sale = 1
             """
-            stands_available_df = pd.read_sql(stands_available_query, engine)
+            stands_available_df = cache_utils.cached_read_sql(session.get('user_id'), engine, stands_available_query)
             current_stands_available = stands_available_df.iloc[0]['total_stands_available'] if not stands_available_df.empty and not pd.isna(stands_available_df.iloc[0]['total_stands_available']) else 0
         except Exception as e:
             print(f"Stands available query error: {e}")
@@ -3447,7 +3672,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM Stands
             WHERE {current_condition} AND available = 1 AND to_sale = 0
             """
-            stands_reserved_df = pd.read_sql(stands_reserved_query, engine)
+            stands_reserved_df = cache_utils.cached_read_sql(session.get('user_id'), engine, stands_reserved_query)
             current_stands_reserved = stands_reserved_df.iloc[0]['total_stands_reserved'] if not stands_reserved_df.empty and not pd.isna(stands_reserved_df.iloc[0]['total_stands_reserved']) else 0
         except Exception as e:
             print(f"Stands reserved query error: {e}")
@@ -3461,7 +3686,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM customer_accounts
             WHERE {current_condition} AND deleted = 0
             """
-            deposit_df = pd.read_sql(total_deposit_query, engine)
+            deposit_df = cache_utils.cached_read_sql(session.get('user_id'), engine, total_deposit_query)
             current_deposit = deposit_df.iloc[0]['total_deposit'] if not deposit_df.empty and not pd.isna(deposit_df.iloc[0]['total_deposit']) else 0
         except Exception as e:
             print(f"Deposit query error: {e}")
@@ -3474,7 +3699,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM customer_account_invoices
             WHERE {current_transaction_condition} AND description = 'Instalment' AND deleted = 0
             """
-            installment_df = pd.read_sql(total_installment_query, engine)
+            installment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, total_installment_query)
             current_installment = installment_df.iloc[0]['total_installment'] if not installment_df.empty and not pd.isna(installment_df.iloc[0]['total_installment']) else 0
         except Exception as e:
             print(f"Installment query error: {e}")
@@ -3495,7 +3720,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM customer_accounts
             WHERE {previous_condition} AND deleted = 0 AND sale_type_id != 3
             """
-            prev_stand_value_df = pd.read_sql(prev_stand_value_query, engine)
+            prev_stand_value_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_stand_value_query)
             previous_stand_value = prev_stand_value_df.iloc[0]['total_sale_value'] if not prev_stand_value_df.empty and not pd.isna(prev_stand_value_df.iloc[0]['total_sale_value']) else 0
         except Exception as e:
             print(f"Previous stand value query error: {e}")
@@ -3508,7 +3733,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM customer_accounts
             WHERE {previous_condition} AND deleted = 0 AND sale_type_id != 3
             """
-            prev_stands_sold_df = pd.read_sql(prev_stands_sold_query, engine)
+            prev_stands_sold_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_stands_sold_query)
             previous_stands_sold = prev_stands_sold_df.iloc[0]['total_stands_sold'] if not prev_stands_sold_df.empty and not pd.isna(prev_stands_sold_df.iloc[0]['total_stands_sold']) else 0
         except Exception as e:
             print(f"Previous stands sold query error: {e}")
@@ -3521,7 +3746,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM Stands
             WHERE {previous_condition} AND available = 1 AND to_sale = 1 
             """
-            prev_stands_available_df = pd.read_sql(prev_stands_available_query, engine)
+            prev_stands_available_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_stands_available_query)
             previous_stands_available = prev_stands_available_df.iloc[0]['total_stands_available'] if not prev_stands_available_df.empty and not pd.isna(prev_stands_available_df.iloc[0]['total_stands_available']) else 0
         except Exception as e:
             print(f"Previous stands available query error: {e}")
@@ -3534,7 +3759,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM Stands
             WHERE {previous_condition} AND available = 1 AND to_sale = 0
             """
-            prev_stands_reserved_df = pd.read_sql(prev_stands_reserved_query, engine)
+            prev_stands_reserved_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_stands_reserved_query)
             previous_stands_reserved = prev_stands_reserved_df.iloc[0]['total_stands_reserved'] if not prev_stands_reserved_df.empty and not pd.isna(prev_stands_reserved_df.iloc[0]['total_stands_reserved']) else 0
         except Exception as e:
             print(f"Previous stands reserved query error: {e}")
@@ -3547,7 +3772,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM customer_accounts
             WHERE {previous_condition} AND deleted = 0
             """
-            prev_deposit_df = pd.read_sql(prev_deposit_query, engine)
+            prev_deposit_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_deposit_query)
             previous_deposit = prev_deposit_df.iloc[0]['total_deposit'] if not prev_deposit_df.empty and not pd.isna(prev_deposit_df.iloc[0]['total_deposit']) else 0
         except Exception as e:
             print(f"Previous deposit query error: {e}")
@@ -3560,7 +3785,7 @@ def update_dashboard_metrics(time_filter, selected_year):
             FROM customer_account_invoices
             WHERE {previous_transaction_condition} AND description = 'Instalment' AND deleted = 0
             """
-            prev_installment_df = pd.read_sql(prev_installment_query, engine)
+            prev_installment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, prev_installment_query)
             previous_installment = prev_installment_df.iloc[0]['total_installment'] if not prev_installment_df.empty and not pd.isna(prev_installment_df.iloc[0]['total_installment']) else 0
         except Exception as e:
             print(f"Previous installment query error: {e}")
@@ -3603,8 +3828,8 @@ def update_dashboard_metrics(time_filter, selected_year):
         stands_sold_yoy = create_simple_yoy_indicator(stands_sold_change, stands_sold_prev, current_stands_sold, comparison_text)
         stands_available_yoy = create_simple_yoy_indicator(stands_available_change, stands_available_prev, current_stands_available, comparison_text)
         stands_reserved_yoy = create_simple_yoy_indicator(stands_reserved_change, stands_reserved_prev, current_stands_reserved, comparison_text)
-        # Compose period label with collections amount for display on the Total Stand Value card
-        period_and_collections = f"{period_text} • Collections: {formatted_collections}"
+        # Compose period label for the Total Stand Value card (collections removed)
+        period_and_collections = period_text
 
         return [formatted_stand_value, formatted_stands_sold, formatted_stands_available,
             formatted_stands_reserved,
@@ -3632,447 +3857,5 @@ def update_dashboard_metrics(time_filter, selected_year):
                 pass
 
 
-# Callback to update dashboard metrics from welcome page data
-@callback(
-    [Output('dashboard-total-stands', 'children'),
-     Output('dashboard-total-value', 'children'),
-     Output('dashboard-total-sqm', 'children'),
-     Output('dashboard-stands-sold', 'children'),
-     Output('dashboard-stands-remaining', 'children'),
-     Output('dashboard-collections', 'children'),
-     Output('dashboard-stands-progress', 'value'),
-     Output('dashboard-stands-progress', 'label'),
-     Output('dashboard-value-progress', 'value'),
-     Output('dashboard-value-progress', 'label'),
-     Output('dashboard-sqm-progress', 'value'),
-     Output('dashboard-sqm-progress', 'label'),
-     Output('dashboard-stands-sold-text', 'children'),
-     Output('dashboard-total-stands-text', 'children'),
-     Output('dashboard-stands-remaining-text', 'children'),
-     Output('dashboard-collections-text', 'children'),
-     Output('dashboard-total-value-text', 'children'),
-     Output('dashboard-sold-sqm-text', 'children'),
-     Output('dashboard-total-sqm-text', 'children')],
-    Input('welcome-stats-store', 'data'),
-    prevent_initial_call=False
-)
-def update_dashboard_metrics(stats_data):
-    """Update dashboard metrics with all-time data from welcome page"""
-    if not stats_data or isinstance(stats_data, dict) and not stats_data:
-        return ["0", "$0", "0", "0", "0", "$0", 0, "0%", 0, "0%", 0, "0%", "0", "0", "0", "$0", "$0", "0", "0"]
-    
-    try:
-        engine = get_user_db_engine()
-        if not engine:
-            return ["0", "$0", "0", "0", "0", "$0", 0, "0%", 0, "0%", 0, "0%", "0", "0", "0", "$0", "$0", "0", "0"]
-        
-        # Query for all-time statistics
-        query = """
-        SELECT 
-            COUNT(DISTINCT CASE WHEN available = 1 AND to_sale = 1 THEN stand_number END) AS available_stands,
-            COUNT(DISTINCT CASE WHEN available = 1 AND to_sale = 0 THEN stand_number END) AS reserved_stands,
-            COUNT(DISTINCT ca.stand_id) AS sold_stands,
-            COALESCE(SUM(ca.stand_value), 0) AS total_value,
-            COALESCE(SUM(CASE WHEN available = 1 AND to_sale = 1 THEN size ELSE 0 END), 0) AS available_sqm,
-            COALESCE(SUM(CASE WHEN ca.stand_id IS NOT NULL THEN s.size ELSE 0 END), 0) AS sold_sqm
-        FROM Stands s
-        LEFT JOIN customer_accounts ca ON s.id = ca.stand_id AND ca.deleted = 0 AND ca.sale_type_id != 3
-        """
-        
-        df = pd.read_sql(query, engine)
-        
-        if df.empty:
-            return ["0", "$0", "0", "0", "0", "$0", 0, "0%", 0, "0%", 0, "0%", "0", "0", "0", "$0", "$0", "0", "0"]
-        
-        row = df.iloc[0]
-        
-        total_stands = row['available_stands'] + row['reserved_stands'] + row['sold_stands']
-        total_sqm = row['available_sqm'] + row['sold_sqm']
-        total_value = row['total_value']
-        sold_stands = row['sold_stands']
-        sold_sqm = row['sold_sqm']
-        remaining_stands = row['available_stands'] + row['reserved_stands']
-        
-        # Query for collections
-        collections_query = """
-        SELECT COALESCE(SUM(amount), 0) AS total_collections
-        FROM customer_account_invoices
-        WHERE deleted = 0
-        """
-        collections_df = pd.read_sql(collections_query, engine)
-        engine.dispose()
-        
-        total_collections = collections_df.iloc[0]['total_collections'] if not collections_df.empty else 0
-        
-        # Calculate percentages
-        stands_percentage = (sold_stands / total_stands * 100) if total_stands > 0 else 0
-        value_percentage = (total_collections / total_value * 100) if total_value > 0 else 0
-        sqm_percentage = (sold_sqm / total_sqm * 100) if total_sqm > 0 else 0
-        
-        # Cap progress bar values at 100
-        stands_progress_value = min(stands_percentage, 100)
-        value_progress_value = min(value_percentage, 100)
-        sqm_progress_value = min(sqm_percentage, 100)
-        
-        return [
-            str(int(total_stands)),
-            f"${total_value:,.0f}",
-            str(int(total_sqm)),
-            str(int(sold_stands)),
-            str(int(remaining_stands)),
-            f"${total_collections:,.0f}",
-            stands_progress_value,
-            f"{stands_percentage:.1f}%",
-            value_progress_value,
-            f"{value_percentage:.1f}%",
-            sqm_progress_value,
-            f"{sqm_percentage:.1f}%",
-            str(int(sold_stands)),
-            str(int(total_stands)),
-            str(int(remaining_stands)),
-            f"${total_collections:,.0f}",
-            f"${total_value:,.0f}",
-            str(int(sold_sqm)),
-            str(int(total_sqm))
-        ]
-    except Exception as e:
-        print(f"Error updating dashboard metrics: {e}")
-        return ["0", "$0", "0", "0", "0", "$0", 0, "0%", 0, "0%", 0, "0%", "0", "0", "0", "$0", "$0", "0", "0"]
-    finally:
-        if engine:
-            try:
-                engine.dispose()
-            except:
-                pass
 
 
-# Callback to update stands status chart
-@callback(
-    Output('stands-status-chart', 'figure'),
-    Input('welcome-stats-store', 'data')
-)
-def update_stands_status_chart(stats_data):
-    """Create pie chart of stands by status"""
-    if not stats_data:
-        return go.Figure()
-    
-    try:
-        engine = get_user_db_engine()
-        if not engine:
-            return go.Figure()
-        
-        query = """
-        SELECT status, count FROM (
-            SELECT 'Available' AS status, COUNT(stand_number) AS count
-            FROM Stands 
-            WHERE available = 1 AND to_sale = 1
-            UNION ALL
-            SELECT 'Reserved' AS status, COUNT(stand_number) AS count
-            FROM Stands 
-            WHERE available = 1 AND to_sale = 0
-            UNION ALL
-            SELECT 'Sold' AS status, COUNT(DISTINCT ca.stand_id) AS count
-            FROM customer_accounts ca
-            WHERE ca.deleted = 0 AND ca.sale_type_id != 3
-        ) status_counts
-        """
-        
-        df = pd.read_sql(query, engine)
-        engine.dispose()
-        
-        if df.empty:
-            return go.Figure()
-        
-        colors_map = {
-            'Available': "#0EF6D3",
-            'Reserved': "#067299",
-            'Sold': "#1221f2",
-            'Unknown': "#0cf8e0"
-        }
-        
-        fig = go.Figure(data=[go.Pie(
-            labels=df['status'],
-            values=df['count'],
-            hole=0.5,
-            pull=[0.05] * len(df),
-            marker=dict(colors=[colors_map.get(status, '#999') for status in df['status']]),
-            textposition='outside',
-            textinfo='percent'
-        )])
-        
-        fig.update_layout(
-            title_text="All Time Stands by Status",
-            height=200,
-            margin=dict(l=0, r=0, t=30, b=0),
-            font=dict(size=10),
-            showlegend=True,
-            legend_title_text="Status"
-        )
-        
-        return fig
-    except Exception as e:
-        print(f"Error creating stands status chart: {e}")
-        return go.Figure()
-
-
-# Callback to update square meters status chart
-@callback(
-    Output('sqm-status-chart', 'figure'),
-    Input('welcome-stats-store', 'data')
-)
-def update_sqm_status_chart(stats_data):
-    """Create pie chart of square meters by status"""
-    if not stats_data:
-        return go.Figure()
-    
-    try:
-        engine = get_user_db_engine()
-        if not engine:
-            return go.Figure()
-        
-        query = """
-        SELECT status, total_sqm FROM (
-            SELECT 'Available' AS status, COALESCE(SUM(size), 0) as total_sqm
-            FROM Stands 
-            WHERE available = 1 AND to_sale = 1
-            UNION ALL
-            SELECT 'Reserved' AS status, COALESCE(SUM(size), 0) as total_sqm
-            FROM Stands 
-            WHERE available = 1 AND to_sale = 0
-            UNION ALL
-            SELECT 'Sold' AS status, COALESCE(SUM(s.size), 0) as total_sqm
-            FROM customer_accounts ca
-            LEFT JOIN Stands s ON ca.stand_id = s.id
-            WHERE ca.deleted = 0 AND ca.sale_type_id != 3
-        ) status_counts
-        """
-        
-        df = pd.read_sql(query, engine)
-        engine.dispose()
-        
-        if df.empty:
-            return go.Figure()
-        
-        colors_map = {
-            'Available': "#0EF6D3",
-            'Reserved': "#067299",
-            'Sold': "#1221f2",
-            'Unknown': '#0EF6D3'
-        }
-        
-        fig = go.Figure(data=[go.Pie(
-            labels=df['status'],
-            values=df['total_sqm'],
-            hole=0.5,
-            pull=[0.05] * len(df),
-            marker=dict(colors=[colors_map.get(status, '#999') for status in df['status']]),
-            textposition='outside',
-            textinfo='percent'
-        )])
-        
-        fig.update_layout(
-            title_text="All Time Square Meters by Status",
-            height=200,
-            margin=dict(l=0, r=0, t=30, b=0),
-            font=dict(size=10),
-            showlegend=True,
-            legend_title_text="Status"
-        )
-        
-        return fig
-    except Exception as e:
-        print(f"Error creating sqm status chart: {e}")
-        return go.Figure()
-
-
-# Callbacks for Project Composite Bar chart view toggles
-@callback(
-    [Output("project-composite-bar-bar-btn", "outline", allow_duplicate=True),
-     Output("project-composite-bar-table-btn", "outline", allow_duplicate=True),
-     Output("project-composite-bar-download-link", "style", allow_duplicate=True)],
-    [Input("project-composite-bar-bar-btn", "n_clicks"),
-     Input("project-composite-bar-table-btn", "n_clicks")],
-    State("project-composite-bar-view-type", "data"),
-    prevent_initial_call=True
-)
-def update_project_composite_buttons(bar_clicks, table_clicks, current_view):
-    triggered_id = ctx.triggered_id if ctx.triggered_id else None
-    
-    if triggered_id is None:
-        download_style = {"display": "none"} if current_view != "table" else {"display": "inline-block"}
-        return [False, True, download_style]  # Bar is default
-    
-    if "bar" in triggered_id:
-        return [False, True, {"display": "none"}]
-    else:
-        return [True, False, {"display": "inline-block"}]
-
-@callback(
-    Output("project-composite-bar-view-type", "data", allow_duplicate=True),
-    [Input("project-composite-bar-bar-btn", "n_clicks"),
-     Input("project-composite-bar-table-btn", "n_clicks")],
-    prevent_initial_call=True
-)
-def update_project_composite_view_type(bar_clicks, table_clicks):
-    triggered_id = ctx.triggered_id if ctx.triggered_id else None
-    
-    if triggered_id is None:
-        return "bar"
-    
-    if "bar" in triggered_id:
-        return "bar"
-    else:
-        return "table"
-
-# Download callback for project composite bar
-@callback(
-    Output("project-composite-bar-download-link", "href", allow_duplicate=True),
-    Input("project-composite-bar-table-data", "data"),
-    prevent_initial_call=True
-)
-def update_project_composite_download_link(table_data):
-    if not table_data:
-        return ""
-    try:
-        df = pd.read_json(table_data, orient='split')
-        return parse_contents(df)
-    except:
-        return ""
-
-# Callback to render project composite bar content based on view type
-@callback(
-    [Output("project-composite-bar-content", "children", allow_duplicate=True),
-     Output("project-composite-bar-table-data", "data", allow_duplicate=True)],
-    [Input("project-composite-bar-view-type", "data"),
-     Input('welcome-stats-store', 'data')],
-    prevent_initial_call=True
-)
-def render_project_composite_bar_content(view_type, stats_data):
-    table_data_store = ""
-    
-    # If view_type is None or stats_data is None, return loading state
-    if not view_type:
-        view_type = "bar"
-    
-    if not stats_data:
-        return [html.Div([
-            html.I(className="fas fa-exclamation-triangle me-2 text-warning"),
-            "Loading data..."
-        ], className="text-center p-3"), table_data_store]
-    
-    try:
-        engine = get_user_db_engine()
-        if not engine:
-            return [html.Div([
-                html.I(className="fas fa-exclamation-triangle me-2 text-warning"),
-                "Connect to database to view data"
-            ], className="text-center p-3"), table_data_store]
-
-        query = """
-        SELECT
-            COALESCE(p.name, 'Unknown') AS project_name,
-            SUM(CASE WHEN s.available = 1 AND s.to_sale = 1 THEN 1 ELSE 0 END) AS available_stands,
-            SUM(CASE WHEN s.available = 1 AND s.to_sale = 0 THEN 1 ELSE 0 END) AS reserved_stands,
-            0 AS sold_stands
-        FROM Stands s
-        LEFT JOIN Projects p ON s.project_id = p.id
-        GROUP BY p.name
-        UNION ALL
-        SELECT
-            COALESCE(p.name, 'Unknown') AS project_name,
-            0 AS available_stands,
-            0 AS reserved_stands,
-            COUNT(DISTINCT ca.stand_id) AS sold_stands
-        FROM customer_accounts ca
-        LEFT JOIN Stands s ON ca.stand_id = s.id
-        LEFT JOIN Projects p ON ca.project_id = p.id
-        WHERE ca.deleted = 0 AND ca.sale_type_id != 3
-        GROUP BY p.name
-        """
-        
-        df = pd.read_sql(query, engine)
-        engine.dispose()
-
-        if df.empty:
-            return [html.Div([
-                html.I(className="fas fa-info-circle me-2 text-info"),
-                "No project status data available"
-            ], className="text-center p-3"), table_data_store]
-        
-        # Aggregate the results by project
-        project_summary = df.groupby('project_name').agg({
-            'available_stands': 'sum',
-            'reserved_stands': 'sum',
-            'sold_stands': 'sum'
-        }).reset_index()
-
-        if view_type == "table":
-            # Format for table display
-            table_df = project_summary.copy()
-            table_df.columns = ['Project Name', 'Available', 'Reserved', 'Sold']
-            table_data_store = table_df.to_json(orient='split')
-            
-            return [dash_table.DataTable(
-                data=table_df.to_dict('records'),
-                columns=[{"name": i, "id": i} for i in table_df.columns],
-                style_table={'overflowX': 'auto'},
-                style_cell={
-                    'textAlign': 'left',
-                    'padding': '10px',
-                    'fontSize': '14px',
-                    'minWidth': '100px'
-                },
-                style_header={
-                    'backgroundColor': '#0F3559',
-                    'color': 'white',
-                    'fontWeight': 'bold'
-                },
-                style_data_conditional=[
-                    {
-                        'if': {'row_index': 'odd'},
-                        'backgroundColor': 'rgb(248, 248, 248)'
-                    }
-                ],
-                page_size=10
-            ), table_data_store]
-        else:
-            # Bar chart view (default)
-            fig = go.Figure()
-            fig.add_trace(go.Bar(
-                x=project_summary['project_name'],
-                y=project_summary['available_stands'],
-                name='Available',
-                marker_color='#0EF6D3'
-            ))
-            fig.add_trace(go.Bar(
-                x=project_summary['project_name'],
-                y=project_summary['reserved_stands'],
-                name='Reserved',
-                marker_color='#067299'
-            ))
-            fig.add_trace(go.Bar(
-                x=project_summary['project_name'],
-                y=project_summary['sold_stands'],
-                name='Sold',
-                marker_color='#1221f2'
-            ))
-
-            fig.update_layout(
-                xaxis_title='Project',
-                yaxis_title='Number of Stands',
-                barmode='group',
-                hovermode='x unified',
-                template='plotly_white',
-                legend_title_text='Status',
-                height=400,
-                margin=dict(l=50, r=20, t=20, b=50)
-            )
-
-            return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
-            
-    except Exception as e:
-        print(f"Error in render_project_composite_bar_content: {e}")
-        return [html.Div([
-            html.I(className="fas fa-exclamation-triangle me-2 text-danger"),
-            f"Error loading data: {str(e)}"
-        ], className="text-center p-3"), table_data_store]

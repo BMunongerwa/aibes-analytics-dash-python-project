@@ -73,7 +73,7 @@
 }
 
 .sidebar-header {
-    height: 70px;
+    height: 100px;
     display: flex;
     align-items: center;
     padding: 0 1rem;
@@ -138,9 +138,10 @@
 }
 
 .nav-link.active {
-    color: #4facfe;
+    color: #f2d91a;
     background-color: rgba(79, 172, 254, 0.15);
-    border-left: 3px solid #4facfe;
+
+   
 }
 
 .nav-link i {
@@ -386,6 +387,7 @@
     transition: all 0.3s ease;
     background: #ffffff;
     overflow: hidden;
+
 }
 
 .card:hover {
@@ -398,6 +400,35 @@
     border: none;
     color: white;
     padding: 1rem 1.5rem;
+
+/* Modern card modifier */
+.modern-card {
+    border-radius: 12px;
+    background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+    border: none;
+   
+}
+
+/* Modern table styling used in DataTables */
+.table-modern .dash-table-container .dash-table {
+    border: none;
+    background: transparent;
+}
+
+.table-modern .dash-table-container .dash-cell {
+    padding: 12px 14px !important;
+}
+
+.table-modern .dash-header {
+    background: linear-gradient(90deg, #0F3559 0%, #12385C 100%);
+    color: #fff;
+    font-weight: 600;
+}
+
+/* Subtle hover for rows */
+.table-modern .dash-table tr:hover {
+    background-color: rgba(79,172,254,0.06) !important;
+}
     font-weight: 600;
     font-size: 1rem;
     display: flex;
@@ -405,28 +436,76 @@
 }
 
 @media (max-width: 768px) {
-    /* Mobile top overlay menu for the sidebar */
+    /* Mobile Navigation Dropdown */
     #main-sidebar {
+        position: fixed !important;
         width: 100% !important;
         left: 0 !important;
         right: 0 !important;
-        top: 60px !important;
+        top: 40px !important;
+        height: auto !important;
         max-height: 0 !important;
         overflow: hidden !important;
         opacity: 0 !important;
-        transform: translateY(-20px) !important;
-        transition: all 0.3s ease !important;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15) !important;
+        transform: translateY(-10px) !important;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
         border-radius: 0 !important;
         margin: 0 !important;
+        padding: 0 !important;
         z-index: 1051 !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+        background: linear-gradient(135deg, #111d31 0%, #2c5aa0 100%) !important;
+    }
+
+    /* Open state for mobile sidebar dropdown */
+    #main-sidebar.mobile-nav-open {
+        max-height: 70vh !important;
+        opacity: 1 !important;
+        transform: translateY(0) !important;
+        overflow-y: auto !important;
+    }
+
+    /* Mobile nav link styling */
+    #main-sidebar .nav-link {
+        padding: 1rem 1.5rem !important;
+        font-size: 0.95rem !important;
+        border-left: 3px solid transparent !important;
+        transition: all 0.2s ease !important;
+    }
+
+    #main-sidebar .nav-link:hover {
+        background-color: rgba(255, 255, 255, 0.1) !important;
+        border-left-color: #4facfe !important;
+    }
+
+    #main-sidebar .nav-link.active {
+        background-color: rgba(79, 172, 254, 0.15) !important;
+        border-left-color: #4facfe !important;
+        color: #4facfe !important;
     }
 
     /* Make page content use full width */
     #page-content {
         margin-left: 0 !important;
-        margin-top: 60px !important;
+        margin-top: 40px !important;
         padding: 1rem !important;
+    }
+
+    /* Reduce font size across mobile pages */
+    body, html {
+        font-size: 14px !important;
+    }
+
+    /* Smaller auth buttons in top bar on mobile */
+    #auth-button-container .btn {
+        font-size: 0.8rem !important;
+        padding: 0.35rem 0.6rem !important;
+        min-width: 80px !important;
+    }
+
+    #auth-button-container .btn i {
+        font-size: 0.75rem !important;
     }
 
     /* Reduce navbar height for mobile */
@@ -453,6 +532,41 @@
     .filter-section .form-control,
     .filter-section .form-select {
         font-size: 0.95rem !important;
+    }
+    /* Hide nav text on mobile, keep icons visible */
+    #main-sidebar .nav-text {
+        display: inline !important;
+        margin-left: 12px !important;
+    }
+
+    /* Mobile hamburger button visibility and styling */
+    #sidebar-toggle {
+        display: block !important;
+        position: relative;
+        width: 40px !important;
+        height: 40px !important;
+        padding: 8px !important;
+        background: transparent !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 6px !important;
+        cursor: pointer !important;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        color: #092f53 !important;
+    }
+
+    #sidebar-toggle:hover {
+        background-color: rgba(9, 47, 83, 0.05) !important;
+        border-color: #092f53 !important;
+        transform: scale(1.05) !important;
+    }
+
+    #sidebar-toggle:active {
+        transform: scale(0.95) !important;
+    }
+
+    /* Animation for hamburger icon rotation when menu is open */
+    #main-sidebar.mobile-nav-open ~ #sidebar-toggle {
+        background-color: rgba(9, 47, 83, 0.1) !important;
     }
 }
 
@@ -526,6 +640,38 @@
     30% {
         transform: translateY(-5px);
     }
+}
+
+/* Mobile nav dropdown animation */
+@keyframes slideDownDropdown {
+    from {
+        opacity: 0;
+        max-height: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        max-height: 70vh;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideUpDropdown {
+    from {
+        opacity: 1;
+        max-height: 70vh;
+        transform: translateY(0);
+    }
+    to {
+        opacity: 0;
+        max-height: 0;
+        transform: translateY(-10px);
+    }
+}
+
+/* Apply animations to mobile nav */
+#main-sidebar.mobile-nav-open {
+    animation: slideDownDropdown 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 /* Chat history container - show earliest at top (normal order) */
@@ -650,6 +796,7 @@
 
     .card {
         border-radius: 10px;
+       
     }
 
     .card-header {
@@ -711,6 +858,7 @@
 .kpi-card {
     cursor: pointer !important;
     transition: all 0.3s ease !important;
+   
 }
 
 .kpi-card:hover {
@@ -772,10 +920,10 @@
 /* AppBar Pulse Button Styles */
 .appbar-pulse-button {
     position: relative !important;
-    width: 64px !important;
-    height: 64px !important;
-    min-width: 64px !important;
-    min-height: 64px !important;
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
     border-radius: 50% !important;
     border: none !important;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
@@ -837,7 +985,7 @@
 .appbar-pulse-button i {
     position: relative !important;
     z-index: 10 !important;
-    font-size: 22px !important;
+    font-size: 16px !important;
     color: white !important;
 }
 
@@ -980,13 +1128,13 @@
 }
 
 .appbar-profile-photo {
-    width: 40px !important;
-    height: 40px !important;
-    min-width: 40px !important;
-    min-height: 40px !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
     border-radius: 50% !important;
     object-fit: cover !important;
-    border: 2px solid #667eea !important;
+    border: 2px solid #1187e8 !important;
     cursor: pointer !important;
     transition: all 0.3s ease !important;
     box-shadow: 0 2px 6px rgba(240, 240, 243, 0.947) !important;
@@ -1002,10 +1150,10 @@
 }
 
 .appbar-profile-avatar {
-    width: 40px !important;
-    height: 40px !important;
-    min-width: 40px !important;
-    min-height: 40px !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
     border-radius: 50% !important;
     background-color: #e9ecef !important;
     display: flex !important;
@@ -1021,7 +1169,7 @@
 .appbar-profile-avatar:hover {
     transform: scale(1.1) !important;
     background-color: #dee2e6 !important;
-    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3) !important;
+    box-shadow: 0 4px 12px rgba(241, 241, 243, 0.3) !important;
 }
 
 .appbar-profile-avatar:active {
@@ -1040,7 +1188,7 @@
 
 .nav-tabs .nav-link.active {
     color: #ffffff !important;
-    background-color: #007bff !important;
+    background-color: #f5e20d !important;
     border-color: #007bff !important;
 }
 
@@ -1051,5 +1199,35 @@
     max-width: 100% !important;
     height: auto !important;
     min-height: 240px !important;
+}
+
+.dash-table {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+.dash-table th, .dash-table td {
+    border: 1px solid #ddd;
+    padding: 8px;
+}
+
+.dash-table th {
+    background-color: #0F3559;
+    color: white;
+    font-weight: bold;
+}
+
+.dash-table tr:nth-child(even) {
+    background-color: #f9f9f9;
+}
+
+.dash-table tr:hover {
+    background-color: #f1f1f1;
+}
+
+.graph-title {
+    text-align: center;
+    font-size: 18px;
+    font-weight: bold;
 }
 
