@@ -20,7 +20,7 @@ layout = html.Div([
                         "Get Started",
                         html.I(className="fas fa-arrow-right ms-2")
                     ], 
-                    href="/apps/welcome", 
+                    href="/apps/dashboard", 
                     size="lg", 
                     className="me-3 mb-3"),
                     dbc.Button([
