@@ -3,9 +3,9 @@ import dash
 from dash import dcc, html, callback, Input, Output, State, ctx
 from dash.dependencies import ClientsideFunction
 import dash_bootstrap_components as dbc
-from flask import session, send_from_directory
+from flask import session, send_from_directory, redirect, request
 from flask_caching import Cache
-import datetime
+from datetime import datetime, timedelta
 import uuid
 import os
 import sqlite3
@@ -22,8 +22,9 @@ from pystray import MenuItem as item
 import pystray
 from PIL import Image
 import threading
-from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis, reports_view, settings, chatbot, login, signup, profile, debtors, about, custom_analysis
+from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis, reports_view, settings, chatbot, login, signup, profile, debtors, custom_analysis, audit_log
 from apps.auth import initialize_auth_table
+from apps.audit import initialize_audit_table, log_audit_event
 
 # Handle PyInstaller paths early for logging
 if getattr(sys, 'frozen', False):
@@ -82,7 +83,8 @@ if not hasattr(server, 'session_cookie_name'):
 server.config['SECRET_KEY'] = 'bati-aibes'
 server.config['SESSION_TYPE'] = 'filesystem'
 server.config['SESSION_FILE_DIR'] = tempfile.mkdtemp()
-server.config['SESSION_PERMANENT'] = False
+server.config['SESSION_PERMANENT'] = True
+server.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=20)
 server.config['SESSION_USE_SIGNER'] = True
 server.config['SESSION_KEY_PREFIX'] = 'aibes_'
 # Import and initialize Flask-Session after config
@@ -105,8 +107,13 @@ try:
 except Exception:
     pass
 
+# Session timeout settings
+SESSION_TIMEOUT_SECONDS = 20 * 60  # 20 minutes of inactivity
+
 # Store active connections for cleanup
 active_connections = {}
+# Connection string to use as a server-wide default when clients don't have their own
+server_default_connection = None
 
 # Function to cleanup database connections on shutdown
 def cleanup_connections():
@@ -132,6 +139,41 @@ def signal_handler(sig, frame):
 signal.signal(signal.SIGTERM, signal_handler)
 signal.signal(signal.SIGINT, signal_handler)
 
+# Session timeout enforcement
+@app.server.before_request
+def enforce_session_timeout():
+    if session.get('is_logged_in'):
+        now = datetime.utcnow()
+        last_activity = session.get('last_activity')
+        if last_activity:
+            try:
+                last_activity_dt = datetime.fromisoformat(last_activity)
+            except Exception:
+                last_activity_dt = now
+        else:
+            last_activity_dt = now
+
+        if (now - last_activity_dt).total_seconds() > SESSION_TIMEOUT_SECONDS:
+            user_id = session.get('user_id')
+            username = session.get('user_data', {}).get('username')
+            # Clear auth state but keep timeout message for the next page request
+            session.pop('db_connection_string', None)
+            session.pop('user_id', None)
+            session.pop('is_logged_in', None)
+            session.pop('user_data', None)
+            session.pop('last_activity', None)
+            session['session_timeout_message'] = 'Your session has expired due to inactivity. Please log in again.'
+            log_audit_event(
+                action='session_timeout',
+                description='Session expired due to inactivity',
+                user_id=user_id,
+                username=username,
+                source=request.path
+            )
+            return redirect('/apps/login')
+
+        session['last_activity'] = now.isoformat()
+
 # Serve generated reports 
 @app.server.route('/generated_reports/<path:filename>')
 def serve_report(filename):
@@ -154,6 +196,13 @@ def serve_report(filename):
         # Check if file exists on disk
         if os.path.exists(filepath):
             logger.info(f"Serving report from disk: {filepath}")
+            log_audit_event(
+                action="report_view",
+                description=f"Served report file {filename}",
+                user_id=session.get('user_id'),
+                username=session.get('user_data', {}).get('username'),
+                source="/generated_reports/<filename>"
+            )
             return send_from_directory(reports_dir, filename)
 
         logger.warning(f"Report file not found on disk: {filename}")
@@ -183,6 +232,13 @@ def download_report(filename):
         # Check if file exists on disk
         if os.path.exists(filepath):
             logger.info(f"Downloading report from disk: {filepath}")
+            log_audit_event(
+                action="report_download",
+                description=f"Downloaded report file {filename}",
+                user_id=session.get('user_id'),
+                username=session.get('user_data', {}).get('username'),
+                source="/download-report/<filename>"
+            )
             return send_from_directory(reports_dir, filename, as_attachment=True, download_name=filename)
 
         logger.warning(f"Download: Report not found on disk: {filename}")
@@ -264,15 +320,37 @@ def initialize_database_tables():
                 VALUES (1, 'smtp.gmail.com', 587)
             ''')
         
+        # Email automation execution history table
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS email_automation_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                automation_id INTEGER NOT NULL,
+                run_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+                status TEXT NOT NULL,
+                report_file TEXT,
+                recipients_count INTEGER,
+                error_message TEXT,
+                execution_time_ms INTEGER,
+                FOREIGN KEY(automation_id) REFERENCES aibes_analysis_email_automation(id)
+            )
+        ''')
+        
+        # Create index for faster history queries
+        cursor.execute('''
+            CREATE INDEX IF NOT EXISTS idx_automation_history_id 
+            ON email_automation_history(automation_id, run_time DESC)
+        ''')
+        
         conn.commit()
         conn.close()
+        initialize_audit_table()
         logger.info("Database tables initialized successfully")
     except Exception as e:
         logger.error(f"Error initializing database tables: {e}")
 
 # Import apps after basic app initialization but before layout definition
 try:
-    from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis,  reports_view, settings, chatbot, login, signup, profile
+    from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis,  reports_view, settings, chatbot, login, signup, profile, audit_log
     from apps.auth import initialize_auth_table
 except Exception as e:
     logger.warning(f"Error importing apps: {e}")
@@ -293,6 +371,39 @@ except Exception as e:
     login = MockLayout(e)
     signup = MockLayout(e)
     profile = MockLayout(e)
+
+# Start auto-refresh background thread to keep data fresh and DB connections alive
+try:
+    import apps.auto_refresh as auto_refresh
+    # `cache_utils` should already be imported above; pass it for cache clearing
+    auto_refresh_thread, auto_refresh_stop_event = auto_refresh.start_daemon_thread(active_connections, cache_utils, interval_seconds=300)
+
+    def _stop_auto_refresh():
+        try:
+            auto_refresh_stop_event.set()
+            auto_refresh_thread.join(timeout=5)
+        except Exception:
+            logger.debug("Failed to stop auto-refresh thread", exc_info=True)
+
+    atexit.register(_stop_auto_refresh)
+except Exception as e:
+    logger.warning(f"Auto-refresh not started: {e}")
+
+# Start email automation scheduler background thread
+try:
+    from apps.email_scheduler import initialize_email_scheduler, stop_email_scheduler
+    # Use server default connection or create new one for scheduler
+    if server_default_connection:
+        email_scheduler = initialize_email_scheduler(server_default_connection)
+        if email_scheduler:
+            logger.info("Email automation scheduler started successfully")
+    else:
+        logger.info("Email automation scheduler will start once a database connection is available")
+    
+    # Register scheduler stop in atexit cleanup
+    atexit.register(stop_email_scheduler)
+except Exception as e:
+    logger.warning(f"Email automation scheduler not started: {e}")
 
 # Function to get connection status for appbar
 def get_connection_status_component():
@@ -323,9 +434,21 @@ def get_connection_status_component():
                 except:
                     db_label = session['db_connection_string'].split('/')[-1]
                 
-                # Store active connection
+                # Store active connection and set server default for other devices
                 user_id = session.get('user_id', 'unknown')
                 active_connections[user_id] = session['db_connection_string']
+                try:
+                    global server_default_connection
+                    # Prefer the most recently validated connection as server default
+                    server_default_connection = session['db_connection_string']
+                    try:
+                        from apps.email_scheduler import initialize_email_scheduler, get_email_scheduler
+                        if not get_email_scheduler() or not get_email_scheduler().is_running:
+                            initialize_email_scheduler(server_default_connection)
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
                 
                 return html.Div([
                     html.Span([
@@ -489,16 +612,17 @@ def create_sidebar():
                 html.I(className="fas fa-file-alt me-2", title="Reports"),
                 html.Span("Reports", id="nav-text-reports", className="nav-text")
             ], href="/apps/reports_view", active="exact"),
+
+            dbc.NavLink([
+                html.I(className="fas fa-clipboard-list me-2", title="Audit Logs"),
+                html.Span("Audit Logs", id="nav-text-auditlog", className="nav-text")
+            ], href="/apps/audit_log", active="exact"),
               
             dbc.NavLink([
                 html.I(className="fas fa-cogs me-2", title="Configurations"),
                 html.Span("Configurations", id="nav-text-settings", className="nav-text")
             ], href="/apps/settings", active="exact"),
-
-            dbc.NavLink([
-                html.I(className="fas fa-info-circle me-2", title="About"),
-                html.Span("About", id="nav-text-about", className="nav-text")
-            ], href="/apps/about", active="exact"),     
+     
 
             dbc.NavLink([
                 html.I(className="fas fa-user-circle me-2", title="My Profile"),
@@ -563,6 +687,7 @@ app.layout = html.Div([
     dcc.Location(id='url', refresh=False),
     # Multi-user session management
     dcc.Store(id='session-id'), 
+    dcc.Store(id='assistant-dismissed-store', storage_type='session', data={'dismissed': False}),
     dcc.Store(id='chatbot-conversation-store', data=[]),
     dcc.Store(id='chatbot-current-query-store', data=""),
     dcc.Store(id='chatbot-viz-data-store', data={}),
@@ -571,8 +696,6 @@ app.layout = html.Div([
     dcc.Store(id='sidebar-state', data=True),  # True = expanded, False = collapsed
     # Shared filter-toggle event for page-specific collapses
     dcc.Store(id='filter-toggle-store', data={'toggle': 0}),
-    # Interval for flash card
-    dcc.Interval(id='flash-card-interval', interval=10000, n_intervals=0, max_intervals=1),
     html.Div(id='print-trigger', style={'display': 'none'}),
     # Logout confirmation modal
     logout_modal,
@@ -610,24 +733,28 @@ app.layout = html.Div([
             "display": "none" # Visibility and fixed position handled by callback
         }
     ),
-    # Flash card for AI Assistant introduction
-    html.Div(
+    # Dismissible toast for AI Assistant introduction
+    dbc.Toast(
         "Hi, my name is AIBES Assistant! Let's chat.",
-        id="ai-assistant-flash-card", 
+        id="ai-assistant-flash-card",
+        header="AIBES Assistant",
+        icon="info",
+        dismissable=True,
+        is_open=True,
         style={
             "position": "fixed",
             "bottom": "100px",
             "right": "30px",
-            "background-color": "#C2D9EF",
+            "zIndex": "1061",
+            "display": "none",  # visibility controlled by callbacks
+            "fontSize": "14px",
+            "fontWeight": "bold",
+            "boxShadow": "0 2px 10px rgba(0,0,0,0.3)",
+            "background": "#097072",
             "color": "white",
             "padding": "10px 15px",
             "borderRadius": "8px",
-            "zIndex": "1061",
-            "display": "none",  # Initially hidden
-            "fontSize": "10px",
-            "fontWeight": "bold",
-            "boxShadow": "0 2px 10px rgba(0,0,0,0.3)"
-        }
+        },
     ),
     # Page content with margin for sidebar and appbar
     html.Div(id='page-content', children=[], className="", 
@@ -654,7 +781,8 @@ app.validation_layout = html.Div([
     signup.layout,
     profile.layout,
     debtors.layout,
-    about.layout
+    audit_log.layout,
+    
 ])
 
 # Session initialization callback
@@ -718,8 +846,8 @@ app.clientside_callback(
         Output('nav-text-sales-analysis', 'className'),
         Output('nav-text-debtors', 'className'),
         Output('nav-text-custom-analysis', 'className'),
-        Output('nav-text-about', 'className'),
         Output('nav-text-reports', 'className'),
+        Output('nav-text-auditlog', 'className'),
         Output('nav-text-database', 'className'),
         Output('nav-text-settings', 'className'),
         Output('nav-text-profile', 'className')
@@ -732,15 +860,16 @@ app.clientside_callback(
 @callback(
     [Output('appbar-connection-status', 'children'),
      Output('auth-button-container', 'children'),
+        Output('appbar-filter-toggle-btn', 'style'),
      Output('appbar-pulse-container', 'style'),
      Output('ai-assistant-flash-card', 'style', allow_duplicate=True),
      Output('appbar-profile-photo', 'children'),
      Output('appbar-profile-photo', 'style')],
     [Input('url', 'pathname')],
-    [State('flash-card-interval', 'n_intervals')],
+    [State('assistant-dismissed-store', 'data')],
     prevent_initial_call=True
 )
-def update_appbar_components(pathname, n_intervals):
+def update_appbar_components(pathname, assistant_store):
     # Get connection status
     connection_status = get_connection_status_component()
     
@@ -772,9 +901,33 @@ def update_appbar_components(pathname, n_intervals):
         "zIndex": "1060", # Ensures it stays above other content
         "display": "block" if show_pulse else "none"
     }
+
+    # Determine whether to show the appbar filter toggle: only on pages that have filter collapses
+    pages_with_filters = [
+        '/apps/dashboard',
+        '/apps/land_bank_analysis',
+        '/apps/debtors',
+        '/apps/sales_analysis',
+        '/apps/custom_analysis'
+    ]
+    show_filter = pathname in pages_with_filters
+    filter_btn_style = {
+        "fontSize": "1rem",
+        "backgroundColor": "transparent",
+        "display": "inline-flex" if show_filter else "none",
+        "border": "0",
+        "color": "#092f53"
+    }
     
-    # Introduction flash card logic: only show if pulse is active AND timer hasn't finished (n_intervals == 0)
-    show_flash = show_pulse and (n_intervals is None or n_intervals == 0)
+    # Respect persisted dismissal in session-store (browser sessionStorage)
+    try:
+        dismissed = bool(assistant_store.get('dismissed', False)) if assistant_store else False
+    except Exception:
+        dismissed = False
+
+    # Introduction flash card logic: show after login unless user dismissed it.
+    # Previously the flash was tied to analysis pages only; expand to show on login/dashboard.
+    show_flash = is_logged_in and (not dismissed) and (pathname in analysis_pages or pathname in ['/', '/apps/login', '/apps/db_connection', '/apps/dashboard'])
 
     # Flash card style
     flash_style = {
@@ -875,19 +1028,25 @@ def update_appbar_components(pathname, n_intervals):
         except Exception as e:
             logger.error(f"Error loading profile picture: {e}")
     
-    return [connection_status, auth_button, pulse_style, flash_style, profile_photo_children, profile_photo_style]
+    return [connection_status, auth_button, filter_btn_style, pulse_style, flash_style, profile_photo_children, profile_photo_style]
 
-# Hide flash card after 20 seconds
+# The assistant flash card is dismissed only by the user; no auto-hide callback.
+
+
+# Persist assistant toast dismissal into session-store when user closes the toast
 @callback(
-    Output('ai-assistant-flash-card', 'style', allow_duplicate=True),
-    Input('flash-card-interval', 'n_intervals'),
-    State('ai-assistant-flash-card', 'style'),
+    Output('assistant-dismissed-store', 'data'),
+    Input('ai-assistant-flash-card', 'is_open'),
+    State('assistant-dismissed-store', 'data'),
     prevent_initial_call=True
 )
-def hide_flash_card(n_intervals, current_style):
-    if n_intervals >= 1:
-        return {**current_style, 'display': 'none'}
-    return current_style
+def persist_assistant_dismiss(is_open, store_data):
+    if store_data is None:
+        store_data = {'dismissed': False}
+    # If the toast is closed (user dismissed), persist dismissed=True
+    if is_open is False:
+        store_data['dismissed'] = True
+    return store_data
 
 # Handle logout confirmation
 @callback(
@@ -901,12 +1060,20 @@ def handle_logout_confirmation(n_clicks):
         # Clean up connection
         with server.app_context():
             user_id = session.get('user_id')
+            username = session.get('user_data', {}).get('username')
             if user_id:
                 active_connections.pop(user_id, None)
             session.pop('db_connection_string', None)
             session.pop('user_id', None)
             session.pop('is_logged_in', None)
             session.pop('user_data', None)
+            log_audit_event(
+                action="logout",
+                description="User logged out",
+                user_id=user_id,
+                username=username,
+                source="/apps/logout"
+            )
         return False, "/"
     return False, dash.no_update
 
@@ -972,6 +1139,7 @@ def display_page(pathname, logout_clicks):
         '/apps/agent_analysis',
         '/apps/ageing_analysis', 
         '/apps/reports_view',
+        '/apps/audit_log',
         '/apps/custom_analysis',
         '/apps/chatbot',
         '/apps/debtors'
@@ -996,7 +1164,7 @@ def display_page(pathname, logout_clicks):
             return error_page
             
     # Admin-only pages
-    admin_pages = ['/apps/settings']
+    admin_pages = ['/apps/settings', '/apps/audit_log']
     if pathname in admin_pages:
         if user_role != 'admin':
             return html.Div([
@@ -1059,8 +1227,8 @@ def display_page(pathname, logout_clicks):
         return chatbot.layout
     elif pathname == '/apps/reports_view':
         return reports_view.layout
-    elif pathname == '/apps/about':
-        return about.layout
+    elif pathname == '/apps/audit_log':
+        return audit_log.layout
     elif pathname == '/apps/settings':
         return settings.layout
     elif pathname == '/apps/debtors':
@@ -1089,6 +1257,7 @@ app.clientside_callback(
 # Function to get user-specific database connection with connection tracking
 def get_user_db_connection():
     with server.app_context():
+        # First prefer the user's own session connection
         if 'db_connection_string' in session and session['db_connection_string']:
             try:
                 conn_str = session['db_connection_string']
@@ -1108,6 +1277,17 @@ def get_user_db_connection():
                 if user_id:
                     active_connections.pop(user_id, None)
                 return None
+        # If the current session has no DB connection, fall back to server default if available
+        try:
+            if server_default_connection:
+                conn_str = server_default_connection
+                if conn_str.startswith('mysql://'):
+                    conn_str = conn_str.replace('mysql://', 'mysql+pymysql://')
+                engine = create_engine(conn_str, connect_args={'connect_timeout': 10})
+                # Do not register anonymous clients into active_connections
+                return engine
+        except Exception as e:
+            logger.error(f"Server default DB connection error: {e}")
         return None
 
 # Initialize database tables when the app starts
@@ -1129,5 +1309,5 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8050))
     
     # Run the app
-    app.run(host='0.0.0.0', port=port, debug=False)
-    #app.run(debug=True)
+    #app.run(host='0.0.0.0', port=port, debug=False)
+    app.run(debug=True)

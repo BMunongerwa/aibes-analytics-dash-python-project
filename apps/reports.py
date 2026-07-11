@@ -2,7 +2,7 @@ import os
 import sys
 import sqlite3
 from datetime import datetime, timedelta, date
-from reportlab.lib.pagesizes import letter, A4
+from reportlab.lib.pagesizes import letter, A4, landscape
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, PageBreak
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
@@ -998,7 +998,7 @@ GROUP BY {phase_groupby}, p.name
         title_style = ParagraphStyle(
             'CoverTitle',
             parent=styles['Heading1'],
-            fontSize=40,
+            fontSize=30,
             spaceAfter=30,
             alignment=1,
             textColor=colors.HexColor("#0F1013"),
@@ -1008,7 +1008,7 @@ GROUP BY {phase_groupby}, p.name
         subtitle_style = ParagraphStyle(
             'CoverSubtitle',
             parent=styles['Heading2'],
-            fontSize=25,
+            fontSize=18,
             spaceAfter=25,
             alignment=1,
             textColor=colors.HexColor("#0D70E1"),
@@ -1042,7 +1042,7 @@ GROUP BY {phase_groupby}, p.name
         if company_info['logo_path'] and os.path.exists(company_info['logo_path']):
             try:
                 # Position logo at top-left corner
-                logo_img = Image(company_info['logo_path'], width=1.5*inch, height=0.75*inch)
+                logo_img = Image(company_info['logo_path'], width=4.5*inch, height=1.5*inch)
                 story.append(logo_img)
                 story.append(Spacer(1, 0.5*inch))
             except Exception as e:
@@ -1060,9 +1060,10 @@ GROUP BY {phase_groupby}, p.name
                 'customer': 'CUSTOMER ACCOUNT REPORT',
                 'agent': 'AGENT PERFORMANCE REPORT',
                 'cancellations': 'CANCELLATIONS REPORT',
-                    'collections': 'COLLECTIONS REPORT',
+                'collections': 'COLLECTIONS REPORT',
                 'timeline': 'TIMELINE-BASED REPORT',
-                'combined': 'SALES AND LAND-BANK REPORT'
+                'combined': 'SALES AND LAND-BANK REPORT',
+                'ageing_summary': 'AGEING SUMMARY REPORT'
             }
             report_subtitle = report_titles.get(report_category, 'REPORT')
         else:
@@ -2259,13 +2260,13 @@ GROUP BY {phase_groupby}, p.name
                     # Targets totals and variances
                     if period_target_total and period_target_total > 0:
                         sales_variance = actual_total_sales - period_target_total
-                        total_row.append(f"${period_target_total:,.2f}\nVariance: ${sales_variance:,.2f}\n")
+                        total_row.append(f"${period_target_total:,.2f}\nVar-${sales_variance:,.2f}\n")
                     else:
                         total_row.append('-')
 
                     if stands_target_total and stands_target_total > 0:
                         stands_variance = actual_total_stands - stands_target_total
-                        total_row.append(f"{stands_target_total}\nVariance: {stands_variance:+d}\n")
+                        total_row.append(f"{stands_target_total}\nVar: {stands_variance:+d}\n")
                     else:
                         total_row.append('-')
                     table_data.append(total_row)
@@ -4288,6 +4289,545 @@ GROUP BY {phase_groupby}, p.name
             print(f"Error generating debtors report: {e}")
             return None, f"Failed to generate debtors report: {str(e)}"
 
+    def generate_ageing_summary_report(self):
+        """Generate an ageing summary report per project split into two tables:
+        - Deposit: projects with deposit totals, showing ageing bracket sums
+        - Instalments: projects with instalment totals, showing ageing bracket sums
+
+        Returns a dict with two DataFrames under keys 'deposit' and 'instalment', or (None, error_msg).
+        """
+        try:
+            if not self.db_connection_string:
+                return None, "Database connection not available"
+
+            engine = create_engine(self.db_connection_string)
+
+            # Aggregate ageing buckets per project
+            ageing_agg_query = """
+            SELECT
+                COALESCE(p.name, 'Unknown') AS project_name,
+                COALESCE(SUM(aa.bal_120_plus),0) AS bal_120_plus,
+                COALESCE(SUM(aa.bal_120),0) AS bal_120,
+                COALESCE(SUM(aa.bal_90),0) AS bal_90,
+                COALESCE(SUM(aa.bal_60),0) AS bal_60,
+                COALESCE(SUM(aa.bal_30),0) AS bal_30,
+                COALESCE(SUM(aa.debtors_balance),0) AS debtors_balance
+            FROM ageing_analyses aa
+            LEFT JOIN projects p ON aa.project_id = p.id
+            WHERE aa.debtors_balance IS NOT NULL AND aa.debtors_balance != 0
+            GROUP BY p.name
+            ORDER BY p.name
+            """
+
+            ageing_df = cache_utils.cached_read_sql(session.get('user_id'), engine, ageing_agg_query)
+
+            # Aggregate Deposit and Instalments directly from ageing_analyses.title per project
+            deposit_agg_query = """
+            SELECT
+                COALESCE(p.name, 'Unknown') AS project_name,
+                COALESCE(SUM(aa.bal_120_plus),0) AS bal_120_plus,
+                COALESCE(SUM(aa.bal_120),0) AS bal_120,
+                COALESCE(SUM(aa.bal_90),0) AS bal_90,
+                COALESCE(SUM(aa.bal_60),0) AS bal_60,
+                COALESCE(SUM(aa.bal_30),0) AS bal_30,
+                COALESCE(SUM(aa.debtors_balance),0) AS debtors_balance
+            FROM ageing_analyses aa
+            LEFT JOIN projects p ON aa.project_id = p.id
+            WHERE aa.title = 'Deposit' AND aa.debtors_balance IS NOT NULL AND aa.debtors_balance != 0
+            GROUP BY p.name
+            ORDER BY p.name
+            """
+
+            deposit_df = cache_utils.cached_read_sql(session.get('user_id'), engine, deposit_agg_query)
+
+            instalment_agg_query = """
+            SELECT
+                COALESCE(p.name, 'Unknown') AS project_name,
+                COALESCE(SUM(aa.bal_120_plus),0) AS bal_120_plus,
+                COALESCE(SUM(aa.bal_120),0) AS bal_120,
+                COALESCE(SUM(aa.bal_90),0) AS bal_90,
+                COALESCE(SUM(aa.bal_60),0) AS bal_60,
+                COALESCE(SUM(aa.bal_30),0) AS bal_30,
+                COALESCE(SUM(aa.debtors_balance),0) AS debtors_balance
+            FROM ageing_analyses aa
+            LEFT JOIN projects p ON aa.project_id = p.id
+            WHERE aa.title = 'Instalments' AND aa.debtors_balance IS NOT NULL AND aa.debtors_balance != 0
+            GROUP BY p.name
+            ORDER BY p.name
+            """
+
+            instalment_df = cache_utils.cached_read_sql(session.get('user_id'), engine, instalment_agg_query)
+
+            # Merge ageing aggregates with deposits and instalments
+            if ageing_df is None:
+                ageing_df = pd.DataFrame(columns=['project_name','bal_120_plus','bal_120','bal_90','bal_60','bal_30','debtors_balance'])
+
+            # Ensure project_name column exists
+            if 'project_name' not in ageing_df.columns:
+                ageing_df['project_name'] = 'Unknown'
+
+            # Normalize numeric columns
+            numeric_cols = ['bal_120_plus','bal_120','bal_90','bal_60','bal_30','debtors_balance']
+            for col in numeric_cols:
+                if col in ageing_df.columns:
+                    ageing_df[col] = pd.to_numeric(ageing_df[col], errors='coerce').fillna(0)
+
+            deposit_df = deposit_df if deposit_df is not None else pd.DataFrame(columns=['project_name','total_deposit'])
+            instalment_df = instalment_df if instalment_df is not None else pd.DataFrame(columns=['project_name','total_instalments'])
+
+            # Merge for Deposit table (only include projects with deposits > 0)
+            # Build Deposit and Instalments tables from ageing_analyses aggregations
+            deposit_table = deposit_df.copy() if deposit_df is not None else pd.DataFrame(columns=['project_name'] + numeric_cols)
+            instalment_table = instalment_df.copy() if instalment_df is not None else pd.DataFrame(columns=['project_name'] + numeric_cols)
+
+            # Ensure project_name exists
+            if 'project_name' not in deposit_table.columns:
+                deposit_table['project_name'] = 'Unknown'
+            if 'project_name' not in instalment_table.columns:
+                instalment_table['project_name'] = 'Unknown'
+
+            # Normalize numeric columns and drop debtors_balance for display
+            bracket_cols = ['bal_120_plus','bal_120','bal_90','bal_60','bal_30']
+            for col in bracket_cols + ['debtors_balance']:
+                if col in deposit_table.columns:
+                    deposit_table[col] = pd.to_numeric(deposit_table[col], errors='coerce').fillna(0)
+                if col in instalment_table.columns:
+                    instalment_table[col] = pd.to_numeric(instalment_table[col], errors='coerce').fillna(0)
+
+            if 'debtors_balance' in deposit_table.columns:
+                deposit_table = deposit_table.drop(columns=['debtors_balance'])
+            if 'debtors_balance' in instalment_table.columns:
+                instalment_table = instalment_table.drop(columns=['debtors_balance'])
+
+            # Compute totals column for display
+            deposit_table['totals'] = deposit_table[bracket_cols].sum(axis=1) if all(c in deposit_table.columns for c in bracket_cols) else 0
+            instalment_table['totals'] = instalment_table[bracket_cols].sum(axis=1) if all(c in instalment_table.columns for c in bracket_cols) else 0
+
+            # Add totals row for each table
+            def append_totals_row(df, value_cols):
+                if df.empty:
+                    totals = {c: 0 for c in df.columns}
+                    totals['project_name'] = 'Totals'
+                    return pd.DataFrame([totals])
+                totals = {}
+                for c in df.columns:
+                    if c == 'project_name':
+                        totals[c] = 'Totals'
+                    elif c in value_cols:
+                        totals[c] = df[c].sum()
+                    else:
+                        totals[c] = ''
+                return pd.concat([df, pd.DataFrame([totals])], ignore_index=True)
+
+            deposit_table = append_totals_row(deposit_table, bracket_cols + ['totals'])
+            instalment_table = append_totals_row(instalment_table, bracket_cols + ['totals'])
+
+            # Compute debtors summary: total debtors balance and unique client count per project
+            debtors_summary_query = """
+            SELECT
+                COALESCE(p.name, 'Unknown') AS project_name,
+                COALESCE(SUM(aa.debtors_balance), 0) AS total_debtors_balance,
+                COUNT(DISTINCT aa.customer_account_id) AS num_clients
+            FROM ageing_analyses aa
+            LEFT JOIN projects p ON aa.project_id = p.id
+            WHERE aa.debtors_balance IS NOT NULL AND aa.debtors_balance != 0
+            GROUP BY p.name
+            ORDER BY p.name
+            """
+            debtors_summary_df = cache_utils.cached_read_sql(session.get('user_id'), engine, debtors_summary_query)
+            if debtors_summary_df is None:
+                debtors_summary_df = pd.DataFrame(columns=['project_name', 'total_debtors_balance', 'num_clients'])
+            
+            # Add totals row for debtors summary
+            debtors_summary_df = append_totals_row(debtors_summary_df, ['total_debtors_balance', 'num_clients'])
+
+            # Build project-level financials table
+            # For each project: total stand value (sum of customer_accounts.stand_value linked by customer_account_id),
+            # total deposit_paid (debtors.deposit_paid), number of clients, customer payments (debtors.amount_paid),
+            # and total book value (debtors.debtors_balance). Exclude records with status = 'PAIDUP'.
+            project_financials_query = """
+            SELECT
+                COALESCE(p.name, 'Unknown') AS project_name,
+                COALESCE(SUM(ca.stand_value), 0) AS total_stand_value,
+                COALESCE(SUM(d.deposit_paid), 0) AS total_deposit_paid,
+                COUNT(DISTINCT d.customer_account_id) AS num_clients,
+                COALESCE(SUM(d.amount_paid), 0) AS customerpayments,
+                COALESCE(SUM(d.debtors_balance), 0) AS total_book_value
+            FROM debtors d
+            LEFT JOIN customer_accounts ca ON d.customer_account_id = ca.id
+            LEFT JOIN projects p ON ca.project_id = p.id
+            WHERE d.customer_account_id IS NOT NULL
+              AND (d.status IS NULL OR UPPER(d.status) != 'PAIDUP')
+            GROUP BY p.name
+            ORDER BY p.name
+            """
+
+            project_financials_df = cache_utils.cached_read_sql(session.get('user_id'), engine, project_financials_query)
+            if project_financials_df is None:
+                project_financials_df = pd.DataFrame(columns=['project_name','total_stand_value','total_deposit_paid','num_clients','customerpayments','total_book_value'])
+
+            # Ensure numeric types and add totals row
+            for col in ['total_stand_value','total_deposit_paid','num_clients','customerpayments','total_book_value']:
+                if col in project_financials_df.columns:
+                    project_financials_df[col] = pd.to_numeric(project_financials_df[col], errors='coerce').fillna(0)
+
+            project_financials_df = append_totals_row(project_financials_df, ['total_stand_value','total_deposit_paid','num_clients','customerpayments','total_book_value'])
+
+            engine.dispose()
+
+            return {
+                'deposit': deposit_table,
+                'instalment': instalment_table,
+                'debtors_summary': debtors_summary_df,
+                'project_financials': project_financials_df
+            }, None
+        except Exception as e:
+            print(f"Error generating ageing summary report: {e}")
+            try:
+                engine.dispose()
+            except Exception:
+                pass
+            return None, str(e)
+
+    def generate_debtors_summary_pdf(self, start_date, end_date, report_type="custom", phase_grouping="class_category"):
+        """Generate Debtors Summary PDF (Portrait) with cover page and a simple table:
+        Columns: Project, Purchase Price, Deposit Amount, Balance
+        """
+        try:
+            if not self.db_connection_string:
+                return None, "Database connection not available"
+
+            engine = create_engine(self.db_connection_string)
+
+            # Query per-project aggregates: purchase price (sum of stand_value), deposit_paid, debtors_balance
+            query = f"""
+            SELECT
+                COALESCE(p.name, 'Unknown') AS project_name,
+                COALESCE(SUM(ca.stand_value), 0) AS purchase_price,
+                COALESCE(SUM(d.deposit_paid), 0) AS deposit_amount,
+                COALESCE(SUM(d.debtors_balance), 0) AS balance
+            FROM debtors d
+            LEFT JOIN customer_accounts ca ON d.customer_account_id = ca.id
+            LEFT JOIN projects p ON ca.project_id = p.id
+            WHERE d.customer_account_id IS NOT NULL
+              AND (d.status IS NULL OR UPPER(d.status) != 'PAIDUP')
+            GROUP BY p.name
+            ORDER BY p.name
+            """
+
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
+            if df is None:
+                df = pd.DataFrame(columns=['project_name','purchase_price','deposit_amount','balance'])
+
+            # Ensure numeric cols
+            for col in ['purchase_price','deposit_amount','balance']:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
+
+            # Append totals row
+            def append_totals(df):
+                if df.empty:
+                    return pd.DataFrame([{'project_name':'Totals','purchase_price':0,'deposit_amount':0,'balance':0}])
+                totals = {
+                    'project_name':'Totals'
+                }
+                for c in ['purchase_price','deposit_amount','balance']:
+                    totals[c] = df[c].sum() if c in df.columns else 0
+                return pd.concat([df, pd.DataFrame([totals])], ignore_index=True)
+
+            df = append_totals(df)
+
+            # Build PDF (Portrait A4)
+            from reportlab.lib.pagesizes import A4
+            from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+            from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+            from reportlab.lib.units import inch
+            from reportlab.lib import colors
+            from datetime import datetime
+
+            filename = f"debtors_summary_{self.user_id}_{datetime.now().strftime('%Y%m%d%H%M%S')}.pdf"
+            filepath = os.path.join(self.reports_dir, filename)
+
+            doc = SimpleDocTemplate(filepath, pagesize=A4, leftMargin=0.5*inch, rightMargin=0.5*inch, topMargin=0.5*inch, bottomMargin=0.5*inch)
+            styles = getSampleStyleSheet()
+
+            story = self.create_cover_page(self.get_company_info(), report_type, start_date, end_date, 'debtors_summary')
+
+            # Table header
+            table_data = [[
+                Paragraph('<b>Project</b>', styles['Normal']),
+                Paragraph('<b>Purchase Price</b>', styles['Normal']),
+                Paragraph('<b>Deposit Amount</b>', styles['Normal']),
+                Paragraph('<b>Balance</b>', styles['Normal'])
+            ]]
+
+            # Add rows
+            for _, r in df.iterrows():
+                table_data.append([
+                    r.get('project_name',''),
+                    f"${float(r.get('purchase_price',0)):,.2f}" if pd.notna(r.get('purchase_price',0)) else "$0.00",
+                    f"${float(r.get('deposit_amount',0)):,.2f}" if pd.notna(r.get('deposit_amount',0)) else "$0.00",
+                    f"${float(r.get('balance',0)):,.2f}" if pd.notna(r.get('balance',0)) else "$0.00",
+                ])
+
+            tbl = Table(table_data, hAlign='LEFT', colWidths=[3.0*inch, 1.5*inch, 1.5*inch, 1.5*inch])
+            tbl.setStyle(TableStyle([
+                ('GRID',(0,0),(-1,-1),0.5,colors.grey),
+                ('BACKGROUND',(0,0),(-1,0),colors.HexColor('#0F3559')),
+                ('TEXTCOLOR',(0,0),(-1,0),colors.white),
+                ('ALIGN',(1,1),(-1,-1),'RIGHT'),
+                ('VALIGN',(0,0),(-1,-1),'MIDDLE')
+            ]))
+
+            story.append(Paragraph(self.get_company_info().get('company_name',''), styles['Heading2']))
+            story.append(Spacer(1,12))
+            story.append(Paragraph('Debtors Summary', styles['Heading3']))
+            story.append(Spacer(1,12))
+            story.append(tbl)
+
+            try:
+                doc.build(story)
+            except Exception as e:
+                engine.dispose()
+                return None, str(e)
+
+            engine.dispose()
+            return filepath, None
+        except Exception as e:
+            try:
+                engine.dispose()
+            except Exception:
+                pass
+            return None, str(e)
+
+    def generate_ageing_summary_pdf(self, start_date, end_date, report_type="custom", phase_grouping="class_category"):
+        """Generate a PDF Ageing Summary report with cover page, bar charts and tables."""
+        try:
+            if not self.db_connection_string:
+                return None, "Database connection not available"
+
+            # Get the ageing tables data
+            result, err = self.generate_ageing_summary_report()
+            if err or not result:
+                return None, f"Could not build ageing summary data: {err}"
+
+            deposit_df = result.get('deposit', pd.DataFrame())
+            instal_df = result.get('instalment', pd.DataFrame())
+            debtors_df = result.get('debtors_summary', pd.DataFrame())
+            project_financials_df = result.get('project_financials', pd.DataFrame())
+
+            # Create filename
+            filename = f"ageing_summary_{self.user_id}_{datetime.now().strftime('%Y%m%d%H%M%S')}.pdf"
+            filepath = os.path.join(self.reports_dir, filename)
+
+            # Prepare PDF document (landscape A4)
+            doc = SimpleDocTemplate(filepath, pagesize=landscape(A4), leftMargin=0.5*inch, rightMargin=0.5*inch, topMargin=0.5*inch, bottomMargin=0.5*inch)
+            styles = getSampleStyleSheet()
+            company_info = self.get_company_info()
+            story = self.create_cover_page(company_info, report_type, start_date, end_date, 'ageing_summary')
+
+            # Prepare formatting helper for tables
+            def fmt(v):
+                try:
+                    return f"${float(v):,.2f}"
+                except Exception:
+                    return v
+
+            # Add Deposit table first
+            try:
+                if deposit_df is None:
+                    deposit_df = pd.DataFrame()
+                table_data = [list(deposit_df.columns)] if not deposit_df.empty else [['Project','Totals']]
+                if not deposit_df.empty:
+                    for _, row in deposit_df.iterrows():
+                        table_data.append([row.get(c, '') for c in deposit_df.columns])
+                for r_idx, row in enumerate(table_data):
+                    if r_idx > 0:
+                        table_data[r_idx] = [fmt(val) for val in row]
+                tbl = Table(table_data, hAlign='LEFT')
+                tbl.setStyle(TableStyle([
+                    ('GRID',(0,0),(-1,-1),0.5,colors.grey),
+                    ('BACKGROUND',(0,0),(-1,0),colors.HexColor('#0F3559')),
+                    ('TEXTCOLOR',(0,0),(-1,0),colors.white)
+                ]))
+                story.append(Paragraph('Deposit Summary by Project', styles['Heading3']))
+                story.append(tbl)
+                story.append(Spacer(1,12))
+            except Exception as e:
+                print(f"Warning: could not add deposit table: {e}")
+
+            # Add Instalments table
+            try:
+                if instal_df is None:
+                    instal_df = pd.DataFrame()
+                table_data2 = [list(instal_df.columns)] if not instal_df.empty else [['Project','Totals']]
+                if not instal_df.empty:
+                    for _, row in instal_df.iterrows():
+                        table_data2.append([row.get(c, '') for c in instal_df.columns])
+                for r_idx, row in enumerate(table_data2):
+                    if r_idx > 0:
+                        table_data2[r_idx] = [fmt(val) for val in row]
+                tbl2 = Table(table_data2, hAlign='LEFT')
+                tbl2.setStyle(TableStyle([
+                    ('GRID',(0,0),(-1,-1),0.5,colors.grey),
+                    ('BACKGROUND',(0,0),(-1,0),colors.HexColor('#0F3559')),
+                    ('TEXTCOLOR',(0,0),(-1,0),colors.white)
+                ]))
+                story.append(Paragraph('Instalments Summary by Project', styles['Heading3']))
+                story.append(tbl2)
+                story.append(Spacer(1,12))
+            except Exception as e:
+                print(f"Warning: could not add instalments table: {e}")
+
+            # Add Debtors Summary table (total debtors balance and client count)
+            try:
+                if debtors_df is None:
+                    debtors_df = pd.DataFrame()
+                table_data3 = [list(debtors_df.columns)] if not debtors_df.empty else [['Project','Debtors Balance','Clients']]
+                if not debtors_df.empty:
+                    for _, row in debtors_df.iterrows():
+                        table_data3.append([row.get(c, '') for c in debtors_df.columns])
+                # Format balance column while preserving client count
+                for r_idx, row in enumerate(table_data3):
+                    if r_idx > 0 and len(row) >= 2:
+                        formatted_row = list(row)
+                        # Format the balance column (index 1)
+                        formatted_row[1] = fmt(formatted_row[1])
+                        table_data3[r_idx] = formatted_row
+                tbl3 = Table(table_data3, hAlign='LEFT')
+                tbl3.setStyle(TableStyle([
+                    ('GRID',(0,0),(-1,-1),0.5,colors.grey),
+                    ('BACKGROUND',(0,0),(-1,0),colors.HexColor('#0F3559')),
+                    ('TEXTCOLOR',(0,0),(-1,0),colors.white)
+                ]))
+                story.append(Paragraph('Debtors Summary by Project', styles['Heading3']))
+                story.append(tbl3)
+                story.append(PageBreak())
+            except Exception as e:
+                print(f"Warning: could not add debtors summary table: {e}")
+
+            # Add Project Financials table (stand value, deposit paid, clients, customer payments, book value)
+            try:
+                if project_financials_df is None:
+                    project_financials_df = pd.DataFrame()
+                pf = project_financials_df.copy()
+                # Ensure columns appear in expected order
+                expected_cols = ['project_name','total_stand_value','total_deposit_paid','num_clients','customerpayments','total_book_value']
+                cols = [c for c in expected_cols if c in pf.columns]
+                table_data_pf = [cols] if not pf.empty else [['Project','Total Stand Value','Deposit Paid','Clients','Customer Payments','Book Value']]
+                if not pf.empty:
+                    for _, row in pf.iterrows():
+                        table_data_pf.append([row.get(c, '') for c in cols])
+                # Format monetary columns
+                for r_idx, row in enumerate(table_data_pf):
+                    if r_idx > 0:
+                        formatted = []
+                        for i, val in enumerate(row):
+                            colname = cols[i]
+                            if colname in ['total_stand_value','total_deposit_paid','customerpayments','total_book_value']:
+                                formatted.append(fmt(val))
+                            else:
+                                formatted.append(val)
+                        table_data_pf[r_idx] = formatted
+                tbl_pf = Table(table_data_pf, hAlign='LEFT')
+                tbl_pf.setStyle(TableStyle([
+                    ('GRID',(0,0),(-1,-1),0.5,colors.grey),
+                    ('BACKGROUND',(0,0),(-1,0),colors.HexColor('#0F3559')),
+                    ('TEXTCOLOR',(0,0),(-1,0),colors.white)
+                ]))
+                story.append(Paragraph('Project Financials Summary', styles['Heading3']))
+                story.append(tbl_pf)
+                story.append(Spacer(1,12))
+            except Exception as e:
+                print(f"Warning: could not add project financials table: {e}")
+
+            # Create aggregate ageing bracket chart (sums across projects)
+            try:
+                agg = pd.DataFrame()
+                if not deposit_df.empty:
+                    agg = deposit_df.copy()
+                if not instal_df.empty and agg.empty:
+                    agg = instal_df.copy()
+                if agg.empty:
+                    combined = pd.concat([
+                        deposit_df.drop(columns=[c for c in ['total_deposit','total_instalments'] if c in deposit_df.columns], errors='ignore'),
+                        instal_df.drop(columns=[c for c in ['total_deposit','total_instalments'] if c in instal_df.columns], errors='ignore')
+                    ], ignore_index=True, sort=False)
+                    agg = combined
+                bracket_cols = [c for c in ['bal_120_plus','bal_120','bal_90','bal_60','bal_30'] if c in agg.columns]
+                if bracket_cols:
+                    totals = agg[bracket_cols].sum()
+                    fig, ax = plt.subplots(figsize=(8,4))
+                    bars = ax.bar([col.replace('bal_','').replace('_','+ ') for col in bracket_cols], totals.values, color='#4facfe')
+                    ax.set_title('Total by Ageing Bracket')
+                    ax.set_ylabel('Amount ($)')
+                    for bar, val in zip(bars, totals.values):
+                        ax.text(bar.get_x()+bar.get_width()/2, val, f"${val:,.0f}", ha='center', va='bottom', fontsize=8)
+                    img_buf = io.BytesIO()
+                    plt.savefig(img_buf, format='png', bbox_inches='tight', dpi=200)
+                    plt.close(fig)
+                    img_buf.seek(0)
+                    story.append(Image(img_buf, width=6*inch, height=3*inch))
+                    story.append(Spacer(1,12))
+            except Exception as e:
+                print(f"Warning: could not build ageing bracket chart: {e}")
+
+            # Create deposits vs instalments chart per project
+            try:
+                if 'totals' in deposit_df.columns:
+                    deposit_chart = deposit_df[deposit_df['project_name'] != 'Totals'][['project_name','totals']].copy()
+                    deposit_chart.rename(columns={'totals':'Deposit'}, inplace=True)
+                else:
+                    deposit_chart = pd.DataFrame(columns=['project_name','Deposit'])
+                if 'totals' in instal_df.columns:
+                    instal_chart = instal_df[instal_df['project_name'] != 'Totals'][['project_name','totals']].copy()
+                    instal_chart.rename(columns={'totals':'Instalments'}, inplace=True)
+                else:
+                    instal_chart = pd.DataFrame(columns=['project_name','Instalments'])
+
+                merged = pd.merge(deposit_chart, instal_chart, on='project_name', how='outer').fillna(0)
+                if not merged.empty:
+                    merged['total_sum'] = merged[['Deposit','Instalments']].sum(axis=1)
+                    merged = merged.sort_values('total_sum', ascending=False).head(10)
+                    fig2, ax2 = plt.subplots(figsize=(10,4))
+                    x = range(len(merged))
+                    width = 0.35
+                    ax2.bar([i-width/2 for i in x], merged['Deposit'], width=width, label='Deposits', color='#17A2B8')
+                    ax2.bar([i+width/2 for i in x], merged['Instalments'], width=width, label='Instalments', color='#4facfe')
+                    ax2.set_xticks(x)
+                    ax2.set_xticklabels(merged['project_name'], rotation=45, ha='right')
+                    ax2.set_title('Deposits vs Instalments (Top Projects)')
+                    ax2.legend()
+                    img2 = io.BytesIO()
+                    plt.savefig(img2, format='png', bbox_inches='tight', dpi=200)
+                    plt.close(fig2)
+                    img2.seek(0)
+                    story.append(Image(img2, width=7*inch, height=3*inch))
+            except Exception as e:
+                print(f"Warning: could not build deposit/instalment chart: {e}")
+
+            # Build PDF
+            try:
+                doc.build(story)
+            except Exception as e:
+                print(f"Error building ageing summary PDF: {e}")
+                return None, str(e)
+
+            # Store metadata
+            try:
+                summary = {
+                    'total_deposit': float(deposit_df['totals'].replace(r'[\$,]', '', regex=True).astype(float).sum()) if (not deposit_df.empty and 'totals' in deposit_df.columns) else 0,
+                    'total_instalments': float(instal_df['totals'].replace(r'[\$,]', '', regex=True).astype(float).sum()) if (not instal_df.empty and 'totals' in instal_df.columns) else 0
+                }
+                self.store_report_and_metadata(filepath, filename, start_date, end_date, report_type, summary, 'ageing_summary')
+            except Exception:
+                pass
+
+            return filepath, None
+        except Exception as e:
+            print(f"Error generating ageing summary PDF: {e}")
+            return None, str(e)
+
     def generate_collections_report(self, start_date, end_date, report_type="custom", phase_grouping="class_category"):
         """Generate Collections Report: summary, project breakdown (deposits/installments/stands/values/amount due), and collections by agent"""
         try:
@@ -4510,6 +5050,10 @@ GROUP BY {phase_groupby}, p.name
                 filepath, error = self.generate_developed_stands_report(start_date, end_date, report_type, phase_grouping)
             elif report_category == 'debtors':
                 filepath, error = self.generate_debtors_report(start_date, end_date, report_type, phase_grouping)
+            elif report_category == 'debtors_summary':
+                filepath, error = self.generate_debtors_summary_pdf(start_date, end_date, report_type, phase_grouping)
+            elif report_category == 'ageing_summary':
+                filepath, error = self.generate_ageing_summary_pdf(start_date, end_date, report_type, phase_grouping)
             else:  # combined or any other value
                 filepath, error = self.generate_combined_report(start_date, end_date, report_type, phase_grouping)
             
@@ -4742,7 +5286,165 @@ class EmailAutomationManager:
         """
         self.db_connection_string = db_connection_string
         self.report_generator = ReportGenerator(db_connection_string)
+        self.settings_db_path = None
         logger.info("EmailAutomationManager initialized")
+    
+    def log_execution(self, automation_id, status, report_file=None, recipients_count=0, error_message=None, execution_time_ms=0):
+        """Log automation execution to history table for auditing
+        
+        Args:
+            automation_id: ID of the automation
+            status: Execution status ('success', 'failure', 'partial')
+            report_file: Name of generated report file (if successful)
+            recipients_count: Number of recipients report was sent to
+            error_message: Error message if execution failed
+            execution_time_ms: Time taken to execute in milliseconds
+        """
+        try:
+            import sqlite3
+            from datetime import datetime
+            import os
+            
+            if not self.settings_db_path:
+                self.settings_db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "settings.db")
+            
+            conn = sqlite3.connect(self.settings_db_path)
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                INSERT INTO email_automation_history 
+                (automation_id, run_time, status, report_file, recipients_count, error_message, execution_time_ms)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ''', (automation_id, datetime.now(), status, report_file, recipients_count, error_message, execution_time_ms))
+            
+            conn.commit()
+            conn.close()
+            
+            logger.info(f"📝 Logged execution for automation {automation_id}: {status}")
+            
+        except Exception as e:
+            logger.error(f"Error logging execution history: {e}", exc_info=True)
+    
+    def get_execution_history(self, automation_id, limit=50, status_filter=None):
+        """Retrieve execution history for an automation
+        
+        Args:
+            automation_id: ID of the automation
+            limit: Maximum number of records to return
+            status_filter: Filter by status ('success', 'failure', 'partial'), or None for all
+            
+        Returns:
+            list: List of execution history records (dicts)
+        """
+        try:
+            import sqlite3
+            import os
+            
+            if not self.settings_db_path:
+                self.settings_db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "settings.db")
+            
+            conn = sqlite3.connect(self.settings_db_path)
+            cursor = conn.cursor()
+            
+            if status_filter:
+                cursor.execute('''
+                    SELECT id, automation_id, run_time, status, report_file, recipients_count, error_message, execution_time_ms
+                    FROM email_automation_history
+                    WHERE automation_id = ? AND status = ?
+                    ORDER BY run_time DESC
+                    LIMIT ?
+                ''', (automation_id, status_filter, limit))
+            else:
+                cursor.execute('''
+                    SELECT id, automation_id, run_time, status, report_file, recipients_count, error_message, execution_time_ms
+                    FROM email_automation_history
+                    WHERE automation_id = ?
+                    ORDER BY run_time DESC
+                    LIMIT ?
+                ''', (automation_id, limit))
+            
+            rows = cursor.fetchall()
+            conn.close()
+            
+            # Convert to list of dicts
+            history = []
+            for row in rows:
+                history.append({
+                    'id': row[0],
+                    'automation_id': row[1],
+                    'run_time': row[2],
+                    'status': row[3],
+                    'report_file': row[4],
+                    'recipients_count': row[5],
+                    'error_message': row[6],
+                    'execution_time_ms': row[7]
+                })
+            
+            return history
+            
+        except Exception as e:
+            logger.error(f"Error retrieving execution history: {e}", exc_info=True)
+            return []
+    
+    def get_automation_stats(self, automation_id, days=30):
+        """Get statistics for an automation over a period
+        
+        Args:
+            automation_id: ID of the automation
+            days: Number of days to look back
+            
+        Returns:
+            dict: Statistics including success/failure counts, average execution time
+        """
+        try:
+            import sqlite3
+            import os
+            from datetime import datetime, timedelta
+            
+            if not self.settings_db_path:
+                self.settings_db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "settings.db")
+            
+            conn = sqlite3.connect(self.settings_db_path)
+            cursor = conn.cursor()
+            
+            cutoff_date = (datetime.now() - timedelta(days=days)).isoformat()
+            
+            # Get success/failure counts
+            cursor.execute('''
+                SELECT status, COUNT(*) as count
+                FROM email_automation_history
+                WHERE automation_id = ? AND run_time >= ?
+                GROUP BY status
+            ''', (automation_id, cutoff_date))
+            
+            status_counts = {}
+            for row in cursor.fetchall():
+                status_counts[row[0]] = row[1]
+            
+            # Get average execution time
+            cursor.execute('''
+                SELECT AVG(execution_time_ms), MAX(execution_time_ms), MIN(execution_time_ms)
+                FROM email_automation_history
+                WHERE automation_id = ? AND run_time >= ? AND execution_time_ms > 0
+            ''', (automation_id, cutoff_date))
+            
+            exec_row = cursor.fetchone()
+            
+            conn.close()
+            
+            return {
+                'total_success': status_counts.get('success', 0),
+                'total_failure': status_counts.get('failure', 0),
+                'total_partial': status_counts.get('partial', 0),
+                'avg_execution_ms': int(exec_row[0]) if exec_row[0] else 0,
+                'max_execution_ms': exec_row[1] if exec_row[1] else 0,
+                'min_execution_ms': exec_row[2] if exec_row[2] else 0,
+                'period_days': days
+            }
+            
+        except Exception as e:
+            logger.error(f"Error getting automation stats: {e}", exc_info=True)
+            return {}
     
     def calculate_report_date_range(self, frequency):
         """Calculate the appropriate date range for the automation frequency
@@ -4817,6 +5519,12 @@ class EmailAutomationManager:
         Returns:
             tuple: (success: bool, message: str)
         """
+        import time
+        start_time = time.time()
+        execution_time_ms = 0
+        recipients_count = 0
+        report_filename = None
+        
         try:
             logger.info(f"🔄 generate_and_send_automation_report started for automation {automation_id}")
             
@@ -4926,14 +5634,38 @@ class EmailAutomationManager:
             )
             
             if success:
+                recipients_count = len(recipients)
+                execution_time_ms = int((time.time() - start_time) * 1000)
+                report_filename = os.path.basename(filepath) if filepath else None
+                self.log_execution(
+                    automation_id,
+                    status='success',
+                    report_file=report_filename,
+                    recipients_count=recipients_count,
+                    execution_time_ms=execution_time_ms
+                )
                 logger.info(f"✅ Automation {automation_id} report sent to {len(recipients)} recipient(s)")
                 return True, f"Report generated and sent to {len(recipients)} recipient(s)"
             else:
+                execution_time_ms = int((time.time() - start_time) * 1000)
+                self.log_execution(
+                    automation_id,
+                    status='failure',
+                    error_message=email_message,
+                    execution_time_ms=execution_time_ms
+                )
                 logger.error(f"❌ Failed to send automation {automation_id} report: {email_message}")
                 return False, email_message
                 
         except Exception as e:
             error_msg = f"Error in automation {automation_id}: {str(e)}"
+            execution_time_ms = int((time.time() - start_time) * 1000)
+            self.log_execution(
+                automation_id,
+                status='failure',
+                error_message=error_msg,
+                execution_time_ms=execution_time_ms
+            )
             logger.error(f"💥 {error_msg}", exc_info=True)
             return False, error_msg
     
@@ -4947,32 +5679,18 @@ class EmailAutomationManager:
             engine: SQLAlchemy engine for database access
             
         Returns:
-            dict: Results of recovery {'recovered': int, 'errors': int}
+            dict: Results of recovery {'recovered': int, 'errors': int, 'checked': int}
         """
         try:
             from sqlalchemy import create_engine, text
             
-            results = {'recovered': 0, 'errors': 0}
-            now = datetime.now()
-            
-            # Get all active automations that should have been sent
-            query = """
-            SELECT id, frequency, report_type, recipient_emails, email_subject, 
-                   email_message, next_scheduled_date, schedule_time
-            FROM aibes_analysis_email_automation 
-            WHERE is_active = 1 AND next_scheduled_date < :now
-            ORDER BY next_scheduled_date ASC
-            """
-            
-            with engine.connect() as conn:
-                automations = conn.execute(text(query), {'now': now}).fetchall()
-            
-            logger.info(f"Found {len(automations)} missed automation(s) to recover")
+            return {'recovered': 0, 'errors': 0, 'checked': 0}
             
             for automation in automations:
                 try:
                     automation_id = automation[0]
                     frequency = automation[1]
+                    scheduled_date = automation[6]
                     
                     automation_data = {
                         'frequency': frequency,
@@ -4980,8 +5698,10 @@ class EmailAutomationManager:
                         'recipient_emails': automation[3],
                         'email_subject': automation[4],
                         'email_message': automation[5],
-                        'next_scheduled_date': automation[6]
+                        'next_scheduled_date': scheduled_date
                     }
+                    
+                    logger.info(f"📤 [AUTOMATION {automation_id}] Starting execution - Was due at {scheduled_date}")
                     
                     # Generate and send the report
                     success, message = self.generate_and_send_automation_report(
@@ -4994,20 +5714,20 @@ class EmailAutomationManager:
                         # Update next_scheduled_date in database
                         self._calculate_and_update_next_schedule(engine, automation_id, frequency)
                         
-                        logger.info(f"✅ Recovered automation {automation_id}: {message}")
+                        logger.info(f"✅ [AUTOMATION {automation_id}] Successfully executed: {message}")
                     else:
                         results['errors'] += 1
-                        logger.error(f"❌ Failed to recover automation {automation_id}: {message}")
+                        logger.error(f"❌ [AUTOMATION {automation_id}] Failed to execute: {message}")
                         
                 except Exception as e:
                     results['errors'] += 1
-                    logger.error(f"Error recovering automation: {str(e)}")
+                    logger.error(f"Error processing automation: {str(e)}", exc_info=True)
             
             return results
             
         except Exception as e:
-            logger.error(f"Error in check_and_recover_missed_schedules: {str(e)}")
-            return {'recovered': 0, 'errors': 0}
+            logger.error(f"Error in check_and_recover_missed_schedules: {str(e)}", exc_info=True)
+            return {'recovered': 0, 'errors': 0, 'checked': 0}
     
     def _calculate_and_update_next_schedule(self, engine, automation_id, frequency, schedule_time=None):
         """Calculate and update the next scheduled date for an automation

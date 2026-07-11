@@ -29,7 +29,6 @@ layout = html.Div([
                     ], 
                     href="/apps/db_connection", 
                     size="lg", 
-                    color="light",
                     className="mb-3"),
 
                 ], md=8),

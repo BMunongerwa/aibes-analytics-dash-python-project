@@ -44,7 +44,7 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
                     newSidebarStyle,
                     newContentStyle,
                     newSidebarState,
-                    navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses
+                    navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses
                 ];
             }
             newSidebarStyle = {
@@ -111,7 +111,7 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
                 newSidebarStyle,
                 newContentStyle,
                 newSidebarState,
-                navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses
+                navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses
             ];
         }
 

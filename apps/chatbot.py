@@ -168,6 +168,40 @@ def load_viz_df_from_csv(file_rel):
     return None
 
 
+def build_inline_viz_component(data_response):
+    try:
+        df = None
+        if data_response.get("data"):
+            df = pd.DataFrame(data_response["data"])
+        elif data_response.get("file_path"):
+            df = load_viz_df_from_csv(data_response["file_path"])
+        if df is None or df.empty:
+            return None
+
+        numeric_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
+        if not numeric_cols or len(df.columns) < 2:
+            return None
+
+        x_col = next((c for c in df.columns if c not in numeric_cols), df.columns[0])
+        y_col = numeric_cols[0]
+
+        fig = go.Figure(data=[go.Bar(
+            x=df[x_col].astype(str),
+            y=df[y_col],
+            marker_color="#3b82f6"
+        )])
+        fig.update_layout(
+            title=f"{y_col.replace('_', ' ').title()} by {x_col.replace('_', ' ').title()}",
+            xaxis_title=x_col.replace('_', ' ').title(),
+            yaxis_title=y_col.replace('_', ' ').title(),
+            height=320,
+            margin=dict(l=20, r=20, t=32, b=24)
+        )
+        return dcc.Graph(figure=fig, config={"displayModeBar": False}, style={"height": "320px"})
+    except Exception:
+        return None
+
+
 def get_historical_trend_data(engine, query_template, base_params, years_back=3):
     """Fetch historical data from multiple previous years for trend analysis."""
     try:
@@ -534,6 +568,58 @@ def generate_natural_response(query_category, data, previous_period_data=None, c
             response += "\n\n💡 Use this information to review ownership status and identify higher-value customer assets."
         else:
             response = "No stands found for that customer. Please check the customer name and try again."
+
+    elif query_category == 'stand_details':
+        if data and len(data) > 0:
+            response = "**Stand Details:**\n\n"
+            if len(data) == 1:
+                row = data[0]
+                stand_number = row.get('stand_number', 'N/A')
+                account_number = row.get('account_number', 'N/A')
+                customer_name = row.get('customer_name', 'N/A')
+                status = row.get('status', 'N/A')
+                ageing_title = row.get('ageing_title', 'N/A')
+                size = row.get('stand_size', 'N/A')
+                stand_value = safe_numeric(row.get('stand_value', row.get('prize', 0)))
+                prize = safe_numeric(row.get('prize', 0))
+                debtors_balance = safe_numeric(row.get('debtors_balance', 0))
+                months_behind = row.get('months_behind', 'N/A')
+                bal_120_plus = safe_numeric(row.get('bal_120_plus', 0))
+                bal_120 = safe_numeric(row.get('bal_120', 0))
+                bal_90 = safe_numeric(row.get('bal_90', 0))
+                bal_60 = safe_numeric(row.get('bal_60', 0))
+                bal_30 = safe_numeric(row.get('bal_30', 0))
+
+                response += f"• Stand Number: **{stand_number}**\n"
+                response += f"• Account Number: **{account_number}**\n"
+                response += f"• Customer Name: **{customer_name}**\n"
+                response += f"• Status: **{status}**\n"
+                response += f"• Aging Title: **{ageing_title}**\n"
+                response += f"• Stand Size: **{size}**\n"
+                response += f"• Stand Value: **${stand_value:,.2f}**\n"
+                response += f"• Prize: **${prize:,.2f}**\n"
+                response += f"• Debtors Balance: **${debtors_balance:,.2f}**\n"
+                response += f"• Months Behind: **{months_behind}**\n"
+                response += "\n**Aging Buckets:**\n"
+                response += f"  • 120+ days: **${bal_120_plus:,.2f}**\n"
+                response += f"  • 120 days: **${bal_120:,.2f}**\n"
+                response += f"  • 90 days: **${bal_90:,.2f}**\n"
+                response += f"  • 60 days: **${bal_60:,.2f}**\n"
+                response += f"  • 30 days: **${bal_30:,.2f}**\n"
+            else:
+                for idx, row in enumerate(data, 1):
+                    stand_number = row.get('stand_number', 'N/A')
+                    account_number = row.get('account_number', 'N/A')
+                    customer_name = row.get('customer_name', 'N/A')
+                    status = row.get('status', 'N/A')
+                    ageing_title = row.get('ageing_title', 'N/A')
+                    size = row.get('stand_size', 'N/A')
+                    prize = safe_numeric(row.get('prize', 0))
+                    debtors_balance = safe_numeric(row.get('debtors_balance', 0))
+                    response += f"{idx}. Stand: **{stand_number}** | Account: **{account_number}** | Customer: **{customer_name}** | Status: **{status}** | Aging Title: **{ageing_title}** | Size: **{size}** | Prize: **${prize:,.2f}** | Debtors Balance: **${debtors_balance:,.2f}**\n"
+                response += "\n💡 Multiple records were found. Review the table below for full stand details."
+        else:
+            response = "No stand details were found for that query. Please specify a stand number, account number, or customer name."
     
     elif query_category == 'debtors_list':
         if data and len(data) > 0:
@@ -672,6 +758,7 @@ class HybridChatbotEngine:
         self.training_data = []
         self.ml_models = {}  # Store trained models
         self.is_trained = False
+        self.last_query_context = None
         
         # Keyword-based intent detection - organized by query category
         self.intent_keywords = {
@@ -765,6 +852,37 @@ class HybridChatbotEngine:
                     {project_filter}
                     GROUP BY status 
                     ORDER BY count DESC
+                """
+            },
+            'stand_details': {
+                'keywords': ['stand details', 'stand detail', 'account number', 'customer name', 'status', 'size', 'prize', 'price', 'debtors_balance', 'debtors balance', 'months behind', 'ageing', 'aging', 'stand information'],
+                'min_match': 2,
+                'base_sql': """
+                    SELECT DISTINCT
+                        ca.account_number,
+                        ca.account_name AS customer_name,
+                        ca.stand_id AS stand_number,
+                        d.status,
+                        s.size AS stand_size,
+                        s.sale_value AS stand_value,
+                        s.sale_value AS prize,
+                        d.debtors_balance,
+                        d.months_behind,
+                        aa.title AS ageing_title,
+                        aa.bal_120_plus,
+                        aa.bal_120,
+                        aa.bal_90,
+                        aa.bal_60,
+                        aa.bal_30
+                    FROM customer_accounts ca
+                    LEFT JOIN debtors d ON d.customer_account_id = ca.id
+                    LEFT JOIN Stands s ON ca.stand_id = s.id
+                    LEFT JOIN Projects p ON ca.project_id = p.id
+                    LEFT JOIN ageing_analyses aa ON ca.customer_id = aa.customer_account_id
+                    WHERE ca.deleted = 0
+                    {stand_filter}
+                    {project_filter}
+                    ORDER BY ca.account_number
                 """
             },
             'customer_stands': {
@@ -993,6 +1111,8 @@ class HybridChatbotEngine:
         
         customer_name = self.extract_customer_name(query)
         balance_bucket = self.extract_debtor_balance_bucket(query)
+        stand_identifier = self.extract_stand_identifier(query)
+        account_number = self.extract_account_number(query)
         
         return {
             'start_date': start_date,
@@ -1001,26 +1121,76 @@ class HybridChatbotEngine:
             'agg_type': agg_type,
             'project_name': project_name,
             'customer_name': customer_name,
-            'balance_bucket': balance_bucket
+            'balance_bucket': balance_bucket,
+            'stand_identifier': stand_identifier,
+            'account_number': account_number
         }
     
     def extract_customer_name(self, query):
         """Extract a customer name from user query text."""
         query_lower = query.lower()
+        # Prefer explicit 'customer <name>' patterns and allow 'customer' after phrases like 'owned by'
         patterns = [
-            r'owned by\s+([A-Za-z0-9\s]+?)(?:\s|$|\.|,)',
-            r'owns\s+([A-Za-z0-9\s]+?)(?:\s|$|\.|,)',
+            r'customer\s+"?([A-Za-z0-9\s]+?)"?(?:\s|$|\.|,)',
+            r'for customer\s+"?([A-Za-z0-9\s]+?)"?(?:\s|$|\.|,)',
             r'customer named\s+"?([A-Za-z0-9\s]+?)"?(?:\s|$|\.|,)',
             r'customer called\s+"?([A-Za-z0-9\s]+?)"?(?:\s|$|\.|,)',
-            r'for customer\s+"?([A-Za-z0-9\s]+?)"?(?:\s|$|\.|,)',
-            r'customer\s+([A-Za-z0-9\s]+?)(?:\s+owns|\s+owned|\s+has|\s+with|\s*$)'
+            r'owned by\s+(?:customer\s+)?([A-Za-z0-9\s]+?)(?:\s|$|\.|,)',
+            r'owns\s+(?:customer\s+)?([A-Za-z0-9\s]+?)(?:\s|$|\.|,)'
         ]
         for pattern in patterns:
             match = re.search(pattern, query, re.IGNORECASE)
             if match:
                 name = match.group(1).strip()
+                # If we only captured a single token, try to expand to include adjacent name tokens
+                if name and len(name.split()) == 1:
+                    # Attempt to grab up to two following tokens that look like name parts
+                    end_pos = match.end(1)
+                    tail = query[end_pos:]
+                    tail_tokens = re.findall(r"[A-Za-z0-9]+", tail)
+                    stop_words = {"for", "from", "to", "in", "on", "owned", "owns", "customer", "project", "show", "who", "what", "are", "the", "by", "with"}
+                    extra = []
+                    for tok in tail_tokens:
+                        if tok.lower() in stop_words:
+                            break
+                        extra.append(tok)
+                        if len(extra) >= 2:
+                            break
+                    if extra:
+                        name = f"{name} {' '.join(extra)}"
+
                 if len(name) > 0:
                     return name
+        return None
+
+    def extract_stand_identifier(self, query):
+        """Extract a stand number or identifier from the user query."""
+        query_lower = query.lower()
+        patterns = [
+            r'stand(?:\s+number)?\s*[#:]*\s*(\d+)',
+            r'stand\s*#\s*(\d+)',
+            r'\bstand\s+(\d+)\b'
+        ]
+        for pattern in patterns:
+            match = re.search(pattern, query_lower)
+            if match:
+                return match.group(1).strip()
+        return None
+
+    def extract_account_number(self, query):
+        """Extract an account number from the user query."""
+        query_lower = query.lower()
+        patterns = [
+            r'account(?:\s+number|\s+no)\s*[#:]*\s*([A-Za-z0-9\-]+)\b',
+            r'acct(?:\.?(?:ount)?)?\s*(?:number|no)\s*[#:]*\s*([A-Za-z0-9\-]+)\b'
+        ]
+        stop_words = {'and', 'or', 'status', 'customer', 'stand', 'details', 'detail', 'number', 'name', 'for', 'the', 'a', 'an'}
+        for pattern in patterns:
+            match = re.search(pattern, query_lower)
+            if match:
+                account_number = match.group(1).strip()
+                if account_number and account_number not in stop_words and re.search(r'\d', account_number):
+                    return account_number
         return None
     
     def extract_phase_grouping(self, query):
@@ -1061,6 +1231,55 @@ class HybridChatbotEngine:
                 return bucket
         return None
     
+    def _is_follow_up_query(self, user_query):
+        """Detect whether the user is asking a follow-up question."""
+        if not user_query:
+            return False
+        query_lower = user_query.lower()
+        follow_up_phrases = [
+            'what about',
+            'how about',
+            'and last',
+            'and this',
+            'also last',
+            'also this',
+            'then last',
+            'then this',
+            'follow up',
+            'next month',
+            'previous month',
+            'prior month'
+        ]
+        return any(phrase in query_lower for phrase in follow_up_phrases)
+
+    def _apply_follow_up_context(self, params):
+        """Apply previous query context to a follow-up query."""
+        if not self.last_query_context:
+            return params
+
+        merged = params.copy()
+        previous = self.last_query_context
+
+        if not merged.get('project_name') and previous.get('project_name'):
+            merged['project_name'] = previous['project_name']
+        if not merged.get('customer_name') and previous.get('customer_name'):
+            merged['customer_name'] = previous['customer_name']
+        if not merged.get('balance_bucket') and previous.get('balance_bucket'):
+            merged['balance_bucket'] = previous['balance_bucket']
+        if not merged.get('phase_grouping') and previous.get('phase_grouping'):
+            merged['phase_grouping'] = previous['phase_grouping']
+        if not merged.get('year') and previous.get('year'):
+            merged['year'] = previous['year']
+        if not merged.get('agg_type') and previous.get('agg_type'):
+            merged['agg_type'] = previous['agg_type']
+        if not merged.get('start_date') and previous.get('params', {}).get('start_date'):
+            merged['start_date'] = previous['params'].get('start_date')
+            merged['end_date'] = previous['params'].get('end_date')
+        if merged.get('start_date') and not merged.get('end_date') and previous.get('params', {}).get('end_date'):
+            merged['end_date'] = previous['params'].get('end_date')
+
+        return merged
+
     def detect_intent_by_keywords(self, user_query):
         """
         Detect user intent using keyword matching.
@@ -1078,6 +1297,12 @@ class HybridChatbotEngine:
             
             # Count how many keywords match in the query
             matched_count = sum(1 for keyword in keywords if keyword in query_lower)
+
+            # Boost stand details when the query explicitly asks for stand information
+            if category == 'stand_details' and 'stand' in query_lower and any(
+                phrase in query_lower for phrase in ['stand details', 'stand detail', 'stand information', 'account number', 'status', 'size', 'months behind', 'ageing', 'aging']
+            ):
+                matched_count += 1
             
             # If minimum matching keywords are found, add to matches
             if matched_count >= min_match:
@@ -1138,6 +1363,145 @@ class HybridChatbotEngine:
         if intent_matches:
             return intent_matches[0][0]  # Return top match
         return 'general'
+
+    def _friendly_intent_label(self, intent_id):
+        labels = {
+            'total_sales': 'total sales',
+            'stands_sold': 'stands sold',
+            'project_sales': 'sales by project',
+            'project_summary': 'project breakdown',
+            'project_phase_sales': 'sales by project phase',
+            'top_agents': 'top agents',
+            'customer_status': 'customer status',
+            'customer_stands': 'customer stand ownership',
+            'stand_details': 'stand details',
+            'available_stands_by_project': 'available stands by project',
+            'available_stands': 'available stands',
+            'reserved_stands': 'reserved stands',
+            'total_stands_system': 'total stands system-wide',
+            'monthly_trend': 'monthly trend',
+            'weekly_trend': 'weekly trend',
+            'debtors_list': 'debtors list',
+            'collections': 'collections',
+            'report_generation': 'report generation'
+        }
+        return labels.get(intent_id, intent_id.replace('_', ' '))
+
+    def suggest_intent_options(self, user_query, max_options=4):
+        extracted = self.extract_date_range_and_project(user_query)
+        project_name = extracted.get('project_name')
+        project_phrase = f" for project {project_name}" if project_name else ""
+        date_phrase = ""
+        if extracted.get('start_date') and extracted.get('end_date'):
+            if extracted['start_date'] == extracted['end_date']:
+                date_phrase = f" on {extracted['start_date']}"
+            else:
+                date_phrase = f" from {extracted['start_date']} to {extracted['end_date']}"
+        elif extracted.get('year') and not extracted.get('agg_type'):
+            date_phrase = f" in {extracted['year']}"
+        elif extracted.get('agg_type'):
+            if extracted.get('year'):
+                date_phrase = f" for {extracted['agg_type']} {extracted['year']}"
+            else:
+                date_phrase = f" for {extracted['agg_type']}"
+
+        query_lower = user_query.lower()
+        candidate_scores = []
+        for category, info in self.intent_keywords.items():
+            matched = sum(1 for kw in info['keywords'] if kw in query_lower)
+            if matched > 0:
+                candidate_scores.append((category, matched))
+
+        if not candidate_scores:
+            default_categories = ['total_sales', 'available_stands', 'customer_status', 'debtors_list', 'project_sales']
+            candidate_scores = [(category, 0) for category in default_categories]
+
+        candidate_scores.sort(key=lambda x: x[1], reverse=True)
+        options = []
+        added = set()
+
+        for category, _ in candidate_scores:
+            if len(options) >= max_options:
+                break
+            if category in added:
+                continue
+
+            if category == 'total_sales':
+                phrase = f"Total sales{project_phrase}{date_phrase or ' last month'}"
+            elif category == 'stands_sold':
+                phrase = f"How many stands were sold{project_phrase}{date_phrase or ' last month'}?"
+            elif category == 'project_sales':
+                phrase = f"Show sales by project{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'project_summary':
+                phrase = f"Show the project summary{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'project_phase_sales':
+                phrase = f"Show sales by project phase{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'top_agents':
+                phrase = f"Who are the top agents{date_phrase or ' this month'}?"
+            elif category == 'customer_status':
+                phrase = f"Show customer status{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'customer_stands':
+                phrase = f"Show stands owned by a customer{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'stand_details':
+                phrase = f"Show stand details{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'available_stands_by_project':
+                phrase = f"Show available stands{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'available_stands':
+                phrase = f"How many stands are currently available{project_phrase}?".strip()
+            elif category == 'reserved_stands':
+                phrase = f"How many reserved stands are there{project_phrase}?".strip()
+            elif category == 'total_stands_system':
+                phrase = f"What is the total number of stands in the system?".strip()
+            elif category == 'monthly_trend':
+                phrase = f"Show monthly sales trend{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'weekly_trend':
+                phrase = f"Show weekly sales trend{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'debtors_list':
+                phrase = f"Show debtors with outstanding balances{project_phrase}{date_phrase or ''}".strip()
+            elif category == 'collections':
+                phrase = f"Show collections received{project_phrase}{date_phrase or ' this month'}".strip()
+            elif category == 'report_generation':
+                phrase = f"Generate a report{project_phrase}{date_phrase or ''}".strip()
+            else:
+                phrase = f"Tell me about {self._friendly_intent_label(category)}{project_phrase}{date_phrase}".strip()
+
+            phrase = phrase.replace('  ', ' ').strip()
+            if phrase and phrase not in options:
+                options.append(phrase)
+                added.add(category)
+
+        if not options:
+            options = [
+                "Total sales last month",
+                "Available stands this week",
+                "Show customer account status",
+                "Show debtors with outstanding balances"
+            ]
+
+        return options
+
+    def _get_clarifying_response(self, user_query):
+        """Return a clarification response when the query is ambiguous."""
+        quick_options = self.suggest_intent_options(user_query)
+        if quick_options:
+            response = (
+                "I’m not sure I understood your request exactly. "
+                "It looks like you might be asking about one of these areas. "
+                "Please select the option that best matches your question or rephrase it."
+            )
+        else:
+            response = (
+                "I’m not sure I understood your request exactly. "
+                "I can help with sales, stands, customers, debtors, collections, or reports. "
+                "Please try one of the suggestions below."
+            )
+        return {
+            'type': 'clarification',
+            'category': 'clarification',
+            'confidence': 0.15,
+            'response': response,
+            'quick_options': quick_options
+        }
     
     def process_query(self, user_query):
         """Process user query with keyword-based intent detection"""
@@ -1161,8 +1525,17 @@ class HybridChatbotEngine:
                     'confidence': 0.1
                 }
         
-        # Detect intent using keywords
+        # Detect intent using keywords and apply follow-up context if needed
+        follow_up = self._is_follow_up_query(user_query)
+        params = self.extract_date_range_and_project(user_query)
+        if follow_up:
+            params = self._apply_follow_up_context(params)
+
         intent_matches = self.detect_intent_by_keywords(user_query)
+        if follow_up and not intent_matches and self.last_query_context:
+            intent_matches = [(self.last_query_context.get('category'), 1)]
+        if not intent_matches:
+            return self._get_clarifying_response(user_query)
         
         # Handle report generation separately - it triggers a modal
         if intent_matches and intent_matches[0][0] == 'report_generation':
@@ -1173,8 +1546,7 @@ class HybridChatbotEngine:
                 'message': 'I can help you generate a report. Please use the form to specify the details.'
             }
         
-        # Extract parameters from query
-        params = self.extract_date_range_and_project(user_query)
+        # Use parameters extracted earlier, including follow-up context
         project_filter_dict = self.build_project_filter(params['project_name'])
         project_filter = project_filter_dict.get('project_filter', '')
         project_join_clause = project_filter_dict.get('join_clause', '')
@@ -1184,6 +1556,42 @@ class HybridChatbotEngine:
             top_intent, match_count = intent_matches[0]
             confidence = min(match_count / 5.0, 0.95)  # Normalize confidence (max 95%)
             
+            # Handle stand details requests before date-specific logic so it works without a date range
+            if top_intent == 'stand_details':
+                base_sql = self.intent_keywords[top_intent]['base_sql']
+                stand_identifier = params.get('stand_identifier') or self.extract_stand_identifier(user_query)
+                account_number = params.get('account_number') or self.extract_account_number(user_query)
+                customer_name = params.get('customer_name') or self.extract_customer_name(user_query)
+                if not any([stand_identifier, account_number, customer_name]):
+                    return self._get_clarifying_response(user_query)
+                stand_filter = ''
+                query_params = {}
+                if stand_identifier:
+                    stand_filter = ' AND ca.stand_id = :stand_id'
+                    query_params['stand_id'] = stand_identifier
+                elif account_number:
+                    stand_filter = ' AND ca.account_number = :account_number'
+                    query_params['account_number'] = account_number
+                else:
+                    stand_filter = ' AND (LOWER(ca.account_name) = LOWER(:customer_search_exact) OR ca.account_name LIKE :customer_search)'
+                    query_params['customer_search_exact'] = customer_name
+                    query_params['customer_search'] = f"%{customer_name}%"
+                final_sql = base_sql.format(
+                    project_filter=project_filter_dict['project_filter'],
+                    stand_filter=stand_filter
+                )
+                return {
+                    'type': 'data_query',
+                    'category': top_intent,
+                    'sql': final_sql,
+                    'params': query_params,
+                    'confidence': confidence,
+                    'project': params['project_name'],
+                    'customer_name': customer_name,
+                    'account_number': account_number,
+                    'stand_identifier': stand_identifier
+                }
+
             # Handle yearly aggregated data request
             if params['year'] and params['agg_type']:
                 year = params['year']
@@ -1284,6 +1692,46 @@ class HybridChatbotEngine:
                         if bucket_column:
                             balance_filter = f" AND {bucket_column} > 0"
                     
+                    if top_intent == 'stand_details':
+                        stand_identifier = params.get('stand_identifier') or self.extract_stand_identifier(user_query)
+                        account_number = params.get('account_number') or self.extract_account_number(user_query)
+                        customer_name = params.get('customer_name') or self.extract_customer_name(user_query)
+                        if not any([stand_identifier, account_number, customer_name]):
+                            return self._get_clarifying_response(user_query)
+                        if base_sql:
+                            stand_filter = ''
+                            query_params = {}
+                            if stand_identifier:
+                                stand_filter = ' AND ca.stand_id = :stand_id'
+                                query_params['stand_id'] = stand_identifier
+                            elif account_number:
+                                stand_filter = ' AND ca.account_number = :account_number'
+                                query_params['account_number'] = account_number
+                            else:
+                                stand_filter = ' AND (LOWER(ca.account_name) = LOWER(:customer_search_exact) OR ca.account_name LIKE :customer_search)'
+                                query_params['customer_search_exact'] = customer_name
+                                query_params['customer_search'] = f"%{customer_name}%"
+                            try:
+                                final_sql = base_sql.format(
+                                    project_filter=project_filter_dict['project_filter'],
+                                    stand_filter=stand_filter
+                                )
+                            except KeyError:
+                                final_sql = base_sql.format(
+                                    project_filter=project_filter_dict['project_filter'],
+                                    stand_filter=stand_filter
+                                )
+                            return {
+                                'type': 'data_query',
+                                'category': top_intent,
+                                'sql': final_sql,
+                                'params': query_params,
+                                'confidence': confidence,
+                                'project': params['project_name'],
+                                'customer_name': customer_name,
+                                'account_number': account_number,
+                                'stand_identifier': stand_identifier
+                            }
                     if top_intent == 'customer_stands':
                         customer_name = params.get('customer_name') or self.extract_customer_name(user_query)
                         if customer_name and base_sql:
@@ -1299,7 +1747,11 @@ class HybridChatbotEngine:
                                     date_filter='AND ca.registration_date BETWEEN :start_date AND :end_date' if start_date and end_date else ''
                                 )
                             
-                            query_params = {'customer_search': f"%{customer_name}%"}
+                            # Prefer exact full-name match, but keep wildcard fallback
+                            query_params = {
+                                'customer_search_exact': customer_name,
+                                'customer_search': f"%{customer_name}%"
+                            }
                             if start_date and end_date:
                                 query_params.update({'start_date': start_date, 'end_date': end_date})
                             
@@ -1313,6 +1765,7 @@ class HybridChatbotEngine:
                                 'project': params['project_name'],
                                 'customer_name': customer_name
                             }
+                        
                     
                     if base_sql:  # Only if there's a SQL template
                         try:
@@ -1361,11 +1814,23 @@ class HybridChatbotEngine:
                                 project_filter=project_filter_dict['project_filter'],
                                 date_filter=''
                             )
+
+                        # Prefer exact full-name match, fall back to wildcard
+                        query_params = {
+                            'customer_search_exact': customer_name,
+                            'customer_search': f"%{customer_name}%"
+                        }
+                        if 'ca.account_name LIKE :customer_search' in final_sql:
+                            final_sql = final_sql.replace(
+                                'ca.account_name LIKE :customer_search',
+                                '(LOWER(ca.account_name) = LOWER(:customer_search_exact) OR ca.account_name LIKE :customer_search)'
+                            )
+
                         return {
                             'type': 'data_query',
                             'category': top_intent,
                             'sql': final_sql,
-                            'params': {'customer_search': f"%{customer_name}%"},
+                            'params': query_params,
                             'confidence': confidence,
                             'project': params['project_name'],
                             'customer_name': customer_name
@@ -1488,6 +1953,10 @@ Simply mention relevant keywords in your message and I'll understand what you ne
 **Stands Information:**
 • Keywords: `stands`, `sold`, `count`, `how many`
 • Example: "How many stands were sold today"
+
+**Stand Details:**
+• Keywords: `stand details`, `account number`, `customer name`, `status`, `size`, `prize`, `debtors_balance`, `months behind`, `ageing`
+• Example: "Show stand details for stand 123" or "Show stand details for account number 456"
 
 **Project Sales Performance:**
 • Keywords: `sales`, `project`, `location`, `property`
@@ -2626,7 +3095,18 @@ def handle_chat_interaction(send_clicks, submit, user_message, conversation_hist
     try:
         result = chatbot_engine.process_query(user_message)
         
-        if result.get('category') != 'training':
+        if result.get('type') == 'data_query':
+            chatbot_engine.last_query_context = {
+                'category': result.get('category'),
+                'params': result.get('params', {}).copy() if isinstance(result.get('params'), dict) else {},
+                'project_name': result.get('project'),
+                'customer_name': result.get('customer_name'),
+                'balance_bucket': result.get('balance_bucket'),
+                'phase_grouping': result.get('phase_grouping'),
+                'date_range': result.get('date_range')
+            }
+        
+        if result.get('category') != 'training' and result.get('type') != 'clarification':
             try:
                 example_category = result.get('category') or chatbot_engine._classify_query(user_message)
                 sql_query = result.get('sql', '')
@@ -2657,6 +3137,14 @@ def handle_chat_interaction(send_clicks, submit, user_message, conversation_hist
                 "timestamp": datetime.datetime.now().strftime("%H:%M"),
                 "type": "report_request",
                 "confidence": result['confidence']
+            })
+        elif result['type'] == 'clarification':
+            conversation_history.append({
+                "sender": "bot",
+                "message": result['response'],
+                "timestamp": datetime.datetime.now().strftime("%H:%M"),
+                "type": "clarification",
+                "quick_options": result.get('quick_options', [])
             })
         elif result['type'] == 'data_query' and result.get('sql'):
             # Execute SQL query and generate response
@@ -2896,9 +3384,10 @@ def handle_chat_interaction(send_clicks, submit, user_message, conversation_hist
                     "type": "error"
                 })
         else:
+            # Handle any unexpected result types gracefully
             conversation_history.append({
                 "sender": "bot",
-                "message": "I couldn't understand your request. Type 'help' for assistance.",
+                "message": "I’m not sure I understood that exactly. Please try rephrasing your question or choose one of the suggestions above.",
                 "timestamp": datetime.datetime.now().strftime("%H:%M"),
                 "type": "error"
             })
@@ -2920,10 +3409,12 @@ def handle_chat_interaction(send_clicks, submit, user_message, conversation_hist
      Input('chatbot-thinking-interval', 'n_intervals')]
 )
 def update_thinking_message(thinking_state, n_intervals):
-    if not thinking_state or n_intervals < 5:
+    if not thinking_state:
         return ""
-    dot_count = ((n_intervals - 5) % 4) + 1
-    return "Thinking" + "....." * dot_count
+    return html.Div([
+        dbc.Spinner(color="primary", size="sm", type="border", spinner_style={"marginRight": "10px"}),
+        html.Span("Thinking...", style={"fontSize": "14px", "fontWeight": "600", "color": "#020611"})
+    ], style={"display": "inline-flex", "alignItems": "center", "padding": "10px 20px"})
 
 
 def get_time_of_day_greeting():
@@ -3176,6 +3667,29 @@ def update_chat_display(conversation_history, viz_data):
                         ], style={"display": "flex", "alignItems": "flex-start"})
                     ], className="mb-3")
                 )
+            elif msg.get("type") == "clarification":
+                quick_options = msg.get("quick_options", [])
+                chat_elements.append(
+                    html.Div([
+                        html.Div([
+                            html.Div([
+                                html.I(className="fas fa-robot", style={"color": "#667eea", "fontSize": "16px", "marginRight": "8px"})
+                            ], style={"width": "32px", "height": "32px", "borderRadius": "50%", "background": "#f0f0f0", "display": "flex", "alignItems": "center", "justifyContent": "center"}),
+                            html.Div([
+                                html.Div(msg["message"], className="p-3 rounded-3 bg-light border", style={
+                                    "fontSize": "13px",
+                                    "maxWidth": "70%",
+                                    "wordWrap": "break-word"
+                                }),
+                                html.Div([
+                                    dbc.Button(option, id={"type": "chatbot-suggestion-btn", "query": option}, color="secondary", size="sm", className="me-2 mb-2")
+                                    for option in quick_options
+                                ], style={"paddingLeft": "8px", "display": "flex", "flexWrap": "wrap"}),
+                                html.Small(msg['timestamp'], className="text-muted mt-2 d-block", style={"paddingLeft": "8px"})
+                            ], style={"marginLeft": "12px", "display": "flex", "flexDirection": "column"})
+                        ], style={"display": "flex", "alignItems": "flex-start"})
+                    ], className="mb-3")
+                )
             elif msg.get("type") == "report_generated":
                 report_file = msg.get("report_file", "report.pdf")
                 chat_elements.append(
@@ -3308,6 +3822,15 @@ def update_chat_display(conversation_history, viz_data):
                             html.Small(f"Found {data_response['row_count']} records", className="text-muted")
                         ], className="mb-2")
                     )
+
+                    inline_chart = build_inline_viz_component(data_response)
+                    if inline_chart is not None:
+                        response_elements.append(
+                            html.Div([
+                                html.H6("📈 Quick Insight", className="mt-3 mb-2"),
+                                inline_chart
+                            ], className="mb-3")
+                        )
                     
                     # Improved summary statistics with conditional display and target comparison
                     if data_response.get("summary"):
@@ -3503,6 +4026,28 @@ def update_chat_display(conversation_history, viz_data):
                 )
     
     return html.Div(chat_elements, style={"height": "100%"})
+
+# Callback for suggested quick questions
+@callback(
+    Output('chatbot-user-input', 'value'),
+    Input({'type': 'chatbot-suggestion-btn', 'query': ALL}, 'n_clicks'),
+    prevent_initial_call=True
+)
+def handle_suggestion_buttons(n_clicks):
+    if not n_clicks or not any(n_clicks):
+        raise PreventUpdate
+
+    ctx_triggered = ctx.triggered[0]['prop_id'].split('.')[0]
+    try:
+        button_props = eval(ctx_triggered)
+        query_text = button_props.get('query')
+    except Exception:
+        raise PreventUpdate
+
+    if not query_text:
+        raise PreventUpdate
+
+    return query_text
 
 # Callback for visualization buttons
 @callback(

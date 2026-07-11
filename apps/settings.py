@@ -3,12 +3,14 @@ from dash import html, dcc, Input, Output, State, callback, no_update, ALL, ctx
 import dash_bootstrap_components as dbc
 from flask import session
 from sqlalchemy import create_engine, text
+from apps import cache_utils
 import base64
 from io import BytesIO
 from PIL import Image
 import uuid
 import os
 import sys
+import sqlite3
 import pandas as pd
 import logging
 import smtplib
@@ -324,6 +326,41 @@ layout = dbc.Row([
                         # Scheduled Automations List
                         html.H5("Active Email Automations", className="mt-4 mb-3 text-black"),
                         html.Div(id="email-automation-list"),
+                        
+                        html.Hr(),
+                        
+                        # Execution History Section
+                        html.H5("Execution History", className="mt-4 mb-3 text-black"),
+                        dbc.Row([
+                            dbc.Col([
+                                dbc.Label("Select Automation:", className="fw-bold"),
+                                dcc.Dropdown(
+                                    id="history-automation-select",
+                                    placeholder="Select an automation to view history...",
+                                    className="mb-3"
+                                )
+                            ], md=6),
+                            dbc.Col([
+                                dbc.Label("Status Filter:", className="fw-bold"),
+                                dcc.Dropdown(
+                                    id="history-status-filter",
+                                    options=[
+                                        {"label": "All", "value": "all"},
+                                        {"label": "Success", "value": "success"},
+                                        {"label": "Failure", "value": "failure"},
+                                        {"label": "Partial", "value": "partial"}
+                                    ],
+                                    value="all",
+                                    className="mb-3"
+                                )
+                            ], md=6)
+                        ]),
+                        
+                        # Statistics Cards
+                        html.Div(id="execution-stats-cards", className="mb-3"),
+                        
+                        # History Table
+                        html.Div(id="execution-history-table", className="mb-3"),
                     ])
                 ], id="email-collapse", is_open=False)
             ], className="shadow-sm mb-3"),
@@ -3205,6 +3242,96 @@ def load_email_automations(is_open):
         ], color="danger")
 
 
+@callback(
+    [Output("history-automation-select", "options"), Output("history-automation-select", "value")],
+    Input("email-collapse", "is_open"),
+    prevent_initial_call=True
+)
+def load_history_automation_options(is_open):
+    """Load available automations for the history selector when the section is opened."""
+    if not is_open:
+        return no_update, no_update
+
+    if 'db_connection_string' not in session:
+        return no_update, no_update
+
+    try:
+        engine = create_engine(session['db_connection_string'])
+        options = get_email_automation_options(engine)
+        return options, None
+    except Exception as e:
+        logger.error(f"Error loading history automation options: {e}")
+        return no_update, no_update
+
+
+@callback(
+    [Output("execution-history-table", "children"), Output("execution-stats-cards", "children")],
+    [Input("history-automation-select", "value"), Input("history-status-filter", "value")],
+    prevent_initial_call=True
+)
+def update_execution_history(automation_id, status_filter):
+    """Update execution history and stats based on the selected automation and filter."""
+    if not automation_id:
+        return no_update, no_update
+
+    if status_filter == 'all':
+        status_filter = None
+
+    history = get_execution_history_for_automation(automation_id, status_filter=status_filter, limit=50)
+    stats = get_execution_stats_for_automation(automation_id)
+
+    stats_cards = dbc.Row([
+        dbc.Col(dbc.Card(dbc.CardBody([
+            html.H6("Success", className="text-success"),
+            html.H4(stats.get('total_success', 0), className="mb-0")
+        ])), md=4),
+        dbc.Col(dbc.Card(dbc.CardBody([
+            html.H6("Failure", className="text-danger"),
+            html.H4(stats.get('total_failure', 0), className="mb-0")
+        ])), md=4),
+        dbc.Col(dbc.Card(dbc.CardBody([
+            html.H6("Avg Exec Time", className="text-primary"),
+            html.H4(f"{stats.get('avg_execution_ms', 0)} ms", className="mb-0")
+        ])), md=4)
+    ], className="g-2 mb-3")
+
+    if not history:
+        history_table = dbc.Alert([
+            html.I(className="fas fa-info-circle me-2"),
+            "No execution history found for this automation."
+        ], color="info")
+        return history_table, stats_cards
+
+    rows = []
+    for record in history:
+        run_time = record['run_time']
+        if isinstance(run_time, str):
+            display_time = run_time
+        else:
+            display_time = str(run_time)
+
+        rows.append(html.Tr([
+            html.Td(display_time),
+            html.Td(record['status'].title()),
+            html.Td(record.get('report_file') or "-"),
+            html.Td(record.get('recipients_count') or 0),
+            html.Td(record.get('error_message') or "-")
+        ]))
+
+    history_table = dbc.Table([
+        html.Thead(html.Tr([
+            html.Th("Run Time"),
+            html.Th("Status"),
+            html.Th("Report File"),
+            html.Th("Recipients"),
+            html.Th("Error Message")
+        ])),
+        html.Tbody(rows)
+    ], bordered=True, striped=True, hover=True, size="sm", responsive=True)
+
+    return history_table, stats_cards
+
+
 # Helper functions for email automation
 
 def calculate_next_schedule_date(frequency, schedule_time='00:00'):
@@ -3372,6 +3499,118 @@ def get_email_automation_list(engine):
             html.I(className="fas fa-exclamation-triangle me-2"),
             f"Error loading automations: {str(e)}"
         ], color="danger")
+
+
+def get_email_automation_options(engine):
+    """Return automation options for the history selector."""
+    try:
+        query = """
+        SELECT id, automation_name
+        FROM aibes_analysis_email_automation
+        ORDER BY created_date DESC
+        """
+        with engine.connect() as conn:
+            result = conn.execute(text(query)).fetchall()
+        return [{"label": row[1], "value": row[0]} for row in result]
+    except Exception as e:
+        logger.error(f"Error retrieving automation options: {e}")
+        return []
+
+
+def get_execution_history_for_automation(automation_id, status_filter=None, limit=50):
+    """Get execution history records from settings.db."""
+    try:
+        db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "settings.db")
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+        if status_filter:
+            cursor.execute('''
+                SELECT id, automation_id, run_time, status, report_file, recipients_count, error_message, execution_time_ms
+                FROM email_automation_history
+                WHERE automation_id = ? AND status = ?
+                ORDER BY run_time DESC
+                LIMIT ?
+            ''', (automation_id, status_filter, limit))
+        else:
+            cursor.execute('''
+                SELECT id, automation_id, run_time, status, report_file, recipients_count, error_message, execution_time_ms
+                FROM email_automation_history
+                WHERE automation_id = ?
+                ORDER BY run_time DESC
+                LIMIT ?
+            ''', (automation_id, limit))
+        rows = cursor.fetchall()
+        conn.close()
+        return [{
+            'id': row[0],
+            'automation_id': row[1],
+            'run_time': row[2],
+            'status': row[3],
+            'report_file': row[4],
+            'recipients_count': row[5],
+            'error_message': row[6],
+            'execution_time_ms': row[7]
+        } for row in rows]
+    except Exception as e:
+        logger.error(f"Error retrieving execution history: {e}")
+        return []
+
+
+def get_execution_stats_for_automation(automation_id, days=30):
+    """Return aggregated execution statistics for a given automation."""
+    try:
+        db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "settings.db")
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+
+        cutoff_date = (datetime.now() - timedelta(days=days)).isoformat()
+
+        cursor.execute('''
+            SELECT COUNT(*) FROM email_automation_history
+            WHERE automation_id = ? AND status = 'success' AND run_time >= ?
+        ''', (automation_id, cutoff_date))
+        total_success = cursor.fetchone()[0] or 0
+
+        cursor.execute('''
+            SELECT COUNT(*) FROM email_automation_history
+            WHERE automation_id = ? AND status = 'failure' AND run_time >= ?
+        ''', (automation_id, cutoff_date))
+        total_failure = cursor.fetchone()[0] or 0
+
+        cursor.execute('''
+            SELECT AVG(execution_time_ms), MAX(execution_time_ms), MIN(execution_time_ms)
+            FROM email_automation_history
+            WHERE automation_id = ? AND run_time >= ? AND execution_time_ms > 0
+        ''', (automation_id, cutoff_date))
+        agg = cursor.fetchone() or (0, 0, 0)
+
+        cursor.execute('''
+            SELECT run_time FROM email_automation_history
+            WHERE automation_id = ?
+            ORDER BY run_time DESC
+            LIMIT 1
+        ''', (automation_id,))
+        last_run = cursor.fetchone()
+        conn.close()
+
+        return {
+            'total_success': total_success,
+            'total_failure': total_failure,
+            'avg_execution_ms': int(agg[0]) if agg[0] else 0,
+            'max_execution_ms': agg[1] or 0,
+            'min_execution_ms': agg[2] or 0,
+            'last_run': last_run[0] if last_run else None
+        }
+    except Exception as e:
+        logger.error(f"Error retrieving execution stats: {e}")
+        return {
+            'total_success': 0,
+            'total_failure': 0,
+            'avg_execution_ms': 0,
+            'max_execution_ms': 0,
+            'min_execution_ms': 0,
+            'last_run': None
+        }
 
 
 def send_automated_email(automation_id, engine):

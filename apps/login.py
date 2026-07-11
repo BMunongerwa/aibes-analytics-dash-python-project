@@ -4,6 +4,8 @@ import dash_bootstrap_components as dbc
 from flask import session
 from sqlalchemy import create_engine, text
 from apps.auth import login_user, initialize_auth_table
+from apps.audit import log_audit_event
+import datetime
 import logging
 import threading
 import pandas as pd
@@ -149,6 +151,18 @@ layout = html.Div([
 def check_connection_status(pathname):
     """Check if user has connected to database"""
     try:
+        timeout_message = session.pop('session_timeout_message', None)
+        if timeout_message:
+            return dbc.Alert(
+                [
+                    html.I(className="fas fa-info-circle me-2"),
+                    timeout_message
+                ],
+                color="warning",
+                className="mb-3",
+                dismissable=True
+            )
+
         db_connection_string = session.get('db_connection_string')
         
         if db_connection_string:
@@ -228,10 +242,19 @@ def handle_login(n_clicks, username, password, remember):
         result = login_user(engine, username, password)
         
         if result['success']:
+            log_audit_event(
+                action="login",
+                description="User logged in successfully",
+                user_id=result.get('user_id'),
+                username=username,
+                source="/apps/login"
+            )
             # Store in session
+            session.permanent = True
             session['user_id'] = result['user_id']
             session['user_data'] = result['user_data']
             session['is_logged_in'] = True
+            session['last_activity'] = datetime.datetime.utcnow().isoformat()
             
             # Prefetch commonly used datasets (ageing and debtors) in background
             def _prefetch(engine_url, user_id):
@@ -286,6 +309,12 @@ def handle_login(n_clicks, username, password, remember):
                 dismissable=True
             )
         else:
+            log_audit_event(
+                action="login_failed",
+                description=f"Failed login attempt: {result.get('message')}",
+                username=username,
+                source="/apps/login"
+            )
             alert = dbc.Alert(
                 result['message'],
                 color="danger",

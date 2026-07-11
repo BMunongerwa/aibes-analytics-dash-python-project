@@ -170,6 +170,9 @@ def create_card_header(title, graph_id):
                     dbc.Button([ # Changed from line to table
                         html.I(className="fas fa-table",style={"fontSize": "12px"}),
                     ], id=f"{graph_id}-table-btn", color="secondary", outline=True, size="sm", className="btn-sm"),
+                    dbc.Button([
+                        html.I(className="fas fa-lightbulb", style={"fontSize": "12px"}),
+                    ], id=f"{graph_id}-insights-btn", color="secondary", outline=True, size="sm", className="btn-sm", title="Show insights"),
                 ], size="sm"),
                 html.A(
                     dbc.Button([
@@ -202,6 +205,9 @@ def create_card_header_with_toggle(title, graph_id):
                     dbc.Button([ # Changed from line to table
                         html.I(className="fas fa-table", style={"fontSize": "12px"}),
                     ], id=f"{graph_id}-table-btn", color="secondary", outline=True, size="sm", className="btn-sm"),
+                    dbc.Button([
+                        html.I(className="fas fa-lightbulb", style={"fontSize": "12px"}),
+                    ], id=f"{graph_id}-insights-btn", color="secondary", outline=True, size="sm", className="btn-sm", title="Show insights"),
                 ], size="sm"),
                 html.A(
                     dbc.Button([
@@ -559,8 +565,35 @@ layout = html.Div([
         ], className="mt-2", fluid=True, style={"paddingTop": "2px"})  
     ], className="bg-light py-1", id="main-content"),
     
+    # Right-side insights panel for graph analysis
+    html.Div(
+        html.Div([
+            html.Div([
+                html.H5(id="dashboard-insights-panel-title", className="mb-0", style={"fontSize": "12px", "marginBottom": "0"}),
+                dbc.Button(html.I(className="fas fa-times"), id="dashboard-insights-panel-close-btn", color="danger", size="sm")
+            ], className="d-flex justify-content-between align-items-center mb-3"),
+            html.Div(id="dashboard-insights-panel-body", style={"fontSize": "10px", "lineHeight": "1.4"}),
+        ], style={"fontSize": "0.9rem"}),
+        id="dashboard-insights-panel",
+        style={
+            "display": "none",
+            "position": "fixed",
+            "top": "72px",
+            "right": "0",
+            "width": "25vw",
+            "maxWidth": "360px",
+            "minWidth": "280px",
+            "height": "calc(100vh - 72px)",
+            "backgroundColor": "#e9edb4",
+            "borderLeft": "1px solid #dee2e6",
+            "boxShadow": "-4px 0 14px rgba(0,0,0,0.08)",
+            "zIndex": "1050",
+            "overflowY": "auto",
+            "padding": "0.9rem"
+        }
+    ),
+    
     # KPI modals removed: analysis is now shown inline in metric cards
-    # Modals for graph analysis (clickable)
     dbc.Modal([
         dbc.ModalHeader(dbc.ModalTitle("Stands Sold Details")),
         dbc.ModalBody(id="stands-sold-graph-modal-body"),
@@ -816,73 +849,83 @@ def update_daily_collections(filter_data):
 
 # KPI modal callbacks removed — KPI cards display inline collections and period information now
 
-# Modal toggle callbacks for clickable graphs
+# Insights panel toggle callback
 @callback(
-    Output("stands-sold-graph-modal", "is_open"),
-    [Input("stands-sold-content", "n_clicks"),
-     Input("close-stands-sold-graph-modal", "n_clicks")],
-    [State("stands-sold-graph-modal", "is_open")],
+    Output("dashboard-insights-panel", "style"),
+    Output("dashboard-insights-panel-title", "children"),
+    Output("main-content", "style", allow_duplicate=True),
+    [
+        Input("stands-sold-insights-btn", "n_clicks"),
+        Input("deposits-installments-insights-btn", "n_clicks"),
+        Input("project-comparison-insights-btn", "n_clicks"),
+        Input("dashboard-agent-sales-insights-btn", "n_clicks"),
+        Input("customer-account-status-insights-btn", "n_clicks"),
+        Input("dashboard-insights-panel-close-btn", "n_clicks"),
+    ],
+    [State("dashboard-insights-panel", "style")],
+    prevent_initial_call=True
 )
-def toggle_stands_sold_graph_modal(content_clicks, close_clicks, is_open):
-    if content_clicks or close_clicks:
-        return not is_open
-    return is_open
+def toggle_dashboard_insights_panel(
+    stands_sold_clicks,
+    deposits_clicks,
+    project_comparison_clicks,
+    agent_sales_clicks,
+    account_status_clicks,
+    close_clicks,
+    panel_style,
+):
+    if panel_style is None:
+        panel_style = {
+            "display": "none",
+            "position": "fixed",
+            "top": "72px",
+            "right": "0",
+            "width": "34rem",
+            "maxWidth": "100%",
+            "height": "calc(100vh - 72px)",
+            "backgroundColor": "#ffffff",
+            "borderLeft": "1px solid #dee2e6",
+            "boxShadow": "-4px 0 14px rgba(0,0,0,0.08)",
+            "zIndex": "1050",
+            "overflowY": "auto",
+            "padding": "1rem"
+        }
 
-@callback(
-    Output("deposits-installments-graph-modal", "is_open"),
-    [Input("deposits-installments-content", "n_clicks"),
-     Input("close-deposits-installments-graph-modal", "n_clicks")],
-    [State("deposits-installments-graph-modal", "is_open")],
-)
-def toggle_deposits_graph_modal(content_clicks, close_clicks, is_open):
-    if content_clicks or close_clicks:
-        return not is_open
-    return is_open
+    triggered_id = ctx.triggered_id
+    if triggered_id == "dashboard-insights-panel-close-btn":
+        panel_style["display"] = "none"
+        return panel_style, dash.no_update, {"position": "relative", "marginRight": "0", "transition": "margin-right 0.3s"}
 
-@callback(
-    Output("project-comparison-graph-modal", "is_open"),
-    [Input("project-comparison-content", "n_clicks"),
-     Input("close-project-comparison-graph-modal", "n_clicks")],
-    [State("project-comparison-graph-modal", "is_open")],
-)
-def toggle_project_comparison_graph_modal(content_clicks, close_clicks, is_open):
-    if content_clicks or close_clicks:
-        return not is_open
-    return is_open
+    if triggered_id == "stands-sold-insights-btn":
+        panel_style["display"] = "block"
+        return panel_style, "Stands Sold Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+    if triggered_id == "deposits-installments-insights-btn":
+        panel_style["display"] = "block"
+        return panel_style, "Payment Distribution Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+    if triggered_id == "project-comparison-insights-btn":
+        panel_style["display"] = "block"
+        return panel_style, "Project Comparison Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+    if triggered_id == "dashboard-agent-sales-insights-btn":
+        panel_style["display"] = "block"
+        return panel_style, "Agent Sales Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+    if triggered_id == "customer-account-status-insights-btn":
+        panel_style["display"] = "block"
+        return panel_style, "Customer Account Status Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
 
-@callback(
-    Output("dashboard-agent-sales-graph-modal", "is_open"),
-    [Input("dashboard-agent-sales-content", "n_clicks"),
-     Input("close-dashboard-agent-sales-graph-modal", "n_clicks")],
-    [State("dashboard-agent-sales-graph-modal", "is_open")],
-)
-def toggle_dashboard_agent_sales_graph_modal(content_clicks, close_clicks, is_open):
-    if content_clicks or close_clicks:
-        return not is_open
-    return is_open
-
-@callback(
-    Output("customer-account-status-graph-modal", "is_open"),
-    [Input("customer-account-status-content", "n_clicks"),
-     Input("close-customer-account-status-graph-modal", "n_clicks")],
-    [State("customer-account-status-graph-modal", "is_open")],
-)
-def toggle_customer_account_status_graph_modal(content_clicks, close_clicks, is_open):
-    if content_clicks or close_clicks:
-        return not is_open
-    return is_open
+    return panel_style, dash.no_update, {"position": "relative"}
 
 # Modal content callbacks for graph analysis
 @callback(
-    Output("stands-sold-graph-modal-body", "children"),
-    [Input("stands-sold-content", "n_clicks")],
+    Output("dashboard-insights-panel-body", "children", allow_duplicate=True),
+    [Input("stands-sold-insights-btn", "n_clicks")],
     [State("time-filter-radio", "value"),
      State("year-input", "value"),
-     State("stands-sold-table-data", "data")]
+     State("stands-sold-table-data", "data")],
+     prevent_initial_call=True
 )
 def update_stands_sold_graph_modal(n_clicks, time_filter, selected_year, table_data):
     if not n_clicks:
-        return "Click on the chart to view summary details"
+        return "Click the insights icon to view summary details"
     
     try:
         engine = get_user_db_engine()
@@ -941,23 +984,23 @@ def update_stands_sold_graph_modal(n_clicks, time_filter, selected_year, table_d
             recommendations.append("💡 Lower average stand values suggest potential for upselling.")
         
         content = [
-            html.H5(f"Stands Sold Analysis - {time_period}", className="mb-3"),
+            html.H5(f"Stands Sold Analysis - {time_period}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Total Sold", className="card-title"),
-                            html.H3(f"{total_sold:,}", className="text-primary"),
-                            html.P("Stands", className="text-muted")
+                            html.H6("Total Sold", className="card-title", style={"fontSize": "10px"}),
+                            html.H3(f"{total_sold:,}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P("Stands", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=6),
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Total Value", className="card-title"),
-                            html.H3(f"${total_value:,.2f}", className="text-success"),
-                            html.P("USD", className="text-muted")
+                            html.H6("Total Value", className="card-title", style={"fontSize": "10px"}),
+                            html.H3(f"${total_value:,.2f}", className="text-success", style={"fontSize": "10px"}),
+                            html.P("USD", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=6)
@@ -966,9 +1009,9 @@ def update_stands_sold_graph_modal(n_clicks, time_filter, selected_year, table_d
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Average Stand Value", className="card-title"),
-                            html.H4(f"${avg_stand_value:,.2f}", className="text-info"),
-                            html.P("Per stand", className="text-muted")
+                            html.H6("Average Stand Value", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${avg_stand_value:,.2f}", className="text-info", style={"fontSize": "10px"}),
+                            html.P("Per stand", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=12)
@@ -982,15 +1025,16 @@ def update_stands_sold_graph_modal(n_clicks, time_filter, selected_year, table_d
         return f"Error: {str(e)}"
 
 @callback(
-    Output("deposits-installments-graph-modal-body", "children"),
-    [Input("deposits-installments-content", "n_clicks")],
+    Output("dashboard-insights-panel-body", "children", allow_duplicate=True),
+    [Input("deposits-installments-insights-btn", "n_clicks")],
     [State("time-filter-radio", "value"),
      State("year-input", "value"),
-     State("deposits-installments-table-data", "data")]
+     State("deposits-installments-table-data", "data")],
+     prevent_initial_call = True
 )
 def update_deposits_graph_modal(n_clicks, time_filter, selected_year, table_data):
     if not n_clicks:
-        return "Click on the chart to view payment details"
+        return "Click the insights icon to view payment details"
     
     try:
         engine = get_user_db_engine()
@@ -1072,23 +1116,23 @@ def update_deposits_graph_modal(n_clicks, time_filter, selected_year, table_data
             recommendations.append("📈 Installments higher than deposits - monitor for payment delays.")
         
         content = [
-            html.H5(f"Payment Distribution Analysis - {time_period}", className="mb-3"),
+            html.H5(f"Payment Distribution Analysis - {time_period}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Deposits", className="card-title"),
-                            html.H3(f"${deposits:,.2f}", className="text-info"),
-                            html.P(f"{deposit_percent:.1f}% of total", className="text-muted")
+                            html.H6("Deposits", className="card-title", style={"fontSize": "10px"}),
+                            html.H3(f"${deposits:,.2f}", className="text-info", style={"fontSize": "10px"}),
+                            html.P(f"{deposit_percent:.1f}% of total", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=6),
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Installments", className="card-title"),
-                            html.H3(f"${installments:,.2f}", className="text-warning"),
-                            html.P(f"{installment_percent:.1f}% of total", className="text-muted")
+                            html.H6("Installments", className="card-title", style={"fontSize": "10px"}),
+                            html.H3(f"${installments:,.2f}", className="text-warning", style={"fontSize": "10px"}),
+                            html.P(f"{installment_percent:.1f}% of total", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=6)
@@ -1097,9 +1141,9 @@ def update_deposits_graph_modal(n_clicks, time_filter, selected_year, table_data
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Total Collected", className="card-title"),
-                            html.H3(f"${total_collected:,.2f}", className="text-success"),
-                            html.P("Combined payments", className="text-muted")
+                            html.H6("Total Collected", className="card-title", style={"fontSize": "10px"}),
+                            html.H3(f"${total_collected:,.2f}", className="text-success", style={"fontSize": "10px"}),
+                            html.P("Combined payments", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=12)
@@ -1113,15 +1157,16 @@ def update_deposits_graph_modal(n_clicks, time_filter, selected_year, table_data
         return f"Error: {str(e)}"
 
 @callback(
-    Output("project-comparison-graph-modal-body", "children"),
-    [Input("project-comparison-content", "n_clicks")],
+    Output("dashboard-insights-panel-body", "children", allow_duplicate=True),
+    [Input("project-comparison-insights-btn", "n_clicks")],
     [State("time-filter-radio", "value"),
      State("year-input", "value"),
-     State("project-comparison-table-data", "data")]
+     State("project-comparison-table-data", "data")],
+     prevent_initial_call = True
 )
 def update_project_comparison_graph_modal(n_clicks, time_filter, selected_year, table_data):
     if not n_clicks:
-        return "Click on the chart to view project details"
+        return "Click the insights icon to view project details"
     
     try:
         engine = get_user_db_engine()
@@ -1225,15 +1270,16 @@ def update_project_comparison_graph_modal(n_clicks, time_filter, selected_year, 
         return f"Error: {str(e)}"
 
 @callback(
-    Output("dashboard-agent-sales-graph-modal-body", "children"),
-    [Input("dashboard-agent-sales-content", "n_clicks")],
+    Output("dashboard-insights-panel-body", "children", allow_duplicate=True),
+    [Input("dashboard-agent-sales-insights-btn", "n_clicks")],
     [State("time-filter-radio", "value"),
      State("year-input", "value"),
-     State("dashboard-agent-sales-table-data", "data")]
+     State("dashboard-agent-sales-table-data", "data")],
+     prevent_initial_call = True
 )
 def update_dashboard_agent_sales_graph_modal(n_clicks, time_filter, selected_year, table_data):
     if not n_clicks:
-        return "Click on the chart to view agent sales details"
+        return "Click the insights icon to view agent sales details"
     
     try:
         engine = get_user_db_engine()
@@ -1291,9 +1337,9 @@ def update_dashboard_agent_sales_graph_modal(n_clicks, time_filter, selected_yea
         for idx, row in df.iterrows():
             agent_rows.append(
                 dbc.Row([
-                    dbc.Col([html.P(row['agent_name'], className="fw-bold")], width=5),
-                    dbc.Col([html.P(f"{int(row['stands_sold'])} stands", className="text-muted")], width=3),
-                    dbc.Col([html.P(f"${float(row['total_value']):,.0f}", className="text-success")], width=4)
+                    dbc.Col([html.P(row['agent_name'], className="fw-bold", style={"fontSize": "10px"})], width=5),
+                    dbc.Col([html.P(f"{int(row['stands_sold'])} stands", className="text-muted ", style={"fontSize": "10px"})], width=3),
+                    dbc.Col([html.P(f"${float(row['total_value']):,.0f}", className="text-success", style={"fontSize": "10px"})], width=4)
                 ], className="mb-2")
             )
         
@@ -1317,11 +1363,11 @@ def update_dashboard_agent_sales_graph_modal(n_clicks, time_filter, selected_yea
                     recommendations.append(f"📈 {len(underperformers)} agent(s) need performance coaching.")
         
         content = [
-            html.H5(f"Top Sales Agents - {time_period}", className="mb-3"),
+            html.H5(f"Top Sales Agents - {time_period}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
-                dbc.Col([html.P("Agent", className="fw-bold")], width=5),
-                dbc.Col([html.P("Stands", className="fw-bold")], width=3),
-                dbc.Col([html.P("Value", className="fw-bold")], width=4)
+                dbc.Col([html.P("Agent", className="fw-bold", style={"fontSize": "10px"})], width=5),
+                dbc.Col([html.P("Stands", className="fw-bold", style={"fontSize": "10px"})], width=3),
+                dbc.Col([html.P("Value", className="fw-bold", style={"fontSize": "10px"})], width=4)
             ], className="mb-3 border-bottom pb-2"),
             *agent_rows,
             html.Hr(),
@@ -1333,15 +1379,16 @@ def update_dashboard_agent_sales_graph_modal(n_clicks, time_filter, selected_yea
         return f"Error: {str(e)}"
 
 @callback(
-    Output("customer-account-status-graph-modal-body", "children"),
-    [Input("customer-account-status-content", "n_clicks")],
+    Output("dashboard-insights-panel-body", "children", allow_duplicate=True),
+    [Input("customer-account-status-insights-btn", "n_clicks")],
     [State("time-filter-radio", "value"),
      State("year-input", "value"),
-     State("customer-account-status-table-data", "data")]
+     State("customer-account-status-table-data", "data")],
+     prevent_initial_call = True
 )
 def update_customer_account_status_graph_modal(n_clicks, time_filter, selected_year, table_data):
     if not n_clicks:
-        return "Click on the chart to view account status details"
+        return "Click the insights icon to view account status details"
     
     try:
         engine = get_user_db_engine()
@@ -1421,9 +1468,9 @@ def update_customer_account_status_graph_modal(n_clicks, time_filter, selected_y
             percentage = (row['count'] / total_accounts * 100) if total_accounts > 0 else 0
             status_rows.append(
                 dbc.Row([
-                    dbc.Col([html.P(row['status'], className="fw-bold")], width=4),
-                    dbc.Col([html.P(f"{int(row['count'])} accounts", className="text-muted")], width=4),
-                    dbc.Col([html.P(f"{percentage:.1f}%", className="text-info")], width=4)
+                    dbc.Col([html.P(row['status'], className="fw-bold", style={"fontSize": "10px"})], width=4),
+                    dbc.Col([html.P(f"{int(row['count'])} accounts", className="text-muted", style={"fontSize": "10px"})], width=4),
+                    dbc.Col([html.P(f"{percentage:.1f}%", className="text-info", style={"fontSize": "10px"})], width=4)
                 ], className="mb-2")
             )
         
@@ -1447,11 +1494,11 @@ def update_customer_account_status_graph_modal(n_clicks, time_filter, selected_y
             recommendations.append("📈 Focus on growing customer acquisition.")
         
         content = [
-            html.H5(f"Account Status Analysis - {time_period}", className="mb-3"),
+            html.H5(f"Account Status Analysis - {time_period}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
-                dbc.Col([html.P("Status", className="fw-bold")], width=4),
-                dbc.Col([html.P("Count", className="fw-bold")], width=4),
-                dbc.Col([html.P("Percentage", className="fw-bold")], width=4)
+                dbc.Col([html.P("Status", className="fw-bold", style={"fontSize": "10px"})], width=4),
+                dbc.Col([html.P("Count", className="fw-bold", style={"fontSize": "10px"})], width=4),
+                dbc.Col([html.P("Percentage", className="fw-bold", style={"fontSize": "10px"})], width=4)
             ], className="mb-3 border-bottom pb-2"),
             *status_rows,
             html.Hr(),

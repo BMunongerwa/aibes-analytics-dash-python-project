@@ -1,5 +1,5 @@
 import dash_bootstrap_components as dbc
-from dash import html, dcc, Input, Output, callback, no_update, State, ctx, ALL
+from dash import html, dcc, Input, Output, callback, no_update, State, ctx, ALL, dash_table
 from flask import session, url_for
 import os
 import json
@@ -51,8 +51,11 @@ layout = html.Div([
                                                     {"label": "Collections", "value": "collections"},
                                                     {"label": "Timeline-Based Reports", "value": "timeline"},
                                                     {"label": "Developed Stands Analysis", "value": "developed_stands"},
-                                                    {"label": "Debtors Reports", "value": "debtors"}
+                                                    {"label": "Ageing Summary", "value": "ageing_summary"},
+                                                    {"label": "Debtors Reports", "value": "debtors"},
+                                                    {"label": "Debtors Summary", "value": "debtors_summary"}
                                                 ],
+                                                
                                                 value="combined",
                                                 className="mb-3"
                                             ),
@@ -153,22 +156,25 @@ layout = html.Div([
                                                 html.I(className="fas fa-file-pdf me-2"),
                                                 "Generate Report"
                                             ], id="generate-custom-report-btn", color="success", size="lg", className="w-100 mb-2"),
-                                        ], width=12, md=6),
+                                        ], width=12, md=4),
                                         dbc.Col([
                                             dbc.Button([
                                                 html.I(className="fas fa-sync me-2"),
                                                 "Refresh Reports"
                                             ], id="refresh-reports-btn", color="primary", size="lg", className="w-100 mb-2"),
-                                        ], width=12, md=6),
+                                        ], width=12, md=4),
+                                        # (Ageing summary is generated via the Report Category dropdown now)
                                     ], className="mt-3"),
                                 ])
-                            ],style={"minHeight": "390px", "paddingBottom": "20px"})
-                        ], className="shadow-sm mb-4"),
+                            ],style={"minHeight": "390px", "paddingBottom": "20px", "borderRadius": "0px"})
+                        ], className="shadow-lg mb-4"),
                     ], width=12)
                 ]),
                 
                 # Status messages
                 html.Div(id="generate-report-status", className="mb-3"),
+
+                # Ageing summary is available via the Report Category -> Ageing Summary option
                 
                 # Filter area
                 dbc.Row([
@@ -241,7 +247,7 @@ layout = html.Div([
                                         ], id="clear-filters-btn", color="secondary", size="sm"),
                                     ], width="auto", className="ms-auto"),
                                 ], className="mt-2"),
-                            ],style={"minHeight": "390px", "paddingBottom": "20px"})
+                            ],style={"minHeight": "390px", "paddingBottom": "20px","borderRadius": "0px"})
                         ], className="shadow-sm mb-4"),
                     ], width=12)
                 ]),
@@ -354,7 +360,7 @@ layout = html.Div([
                     ])
                 ], id="email-modal", centered=True),
                 
-                # Automated Report Generation Section
+             # Automated Report Generation Section
                 dbc.Row([
                     dbc.Col([
                         dbc.Card([
@@ -432,6 +438,32 @@ layout = html.Div([
                                 "Generated Reports"
                             ], className="fw-bold"),
                             dbc.CardBody([
+                                # Bulk actions bar (initially hidden)
+                                html.Div([
+                                    dbc.Row([
+                                        dbc.Col([
+                                            html.Span(id="bulk-selection-count", className="text-muted small")
+                                        ], width="auto"),
+                                        dbc.Col([
+                                            dbc.ButtonGroup([
+                                                dbc.Button([
+                                                    html.I(className="fas fa-trash me-1"),
+                                                    "Delete Selected"
+                                                ], id="bulk-delete-btn", color="danger", size="sm", outline=True),
+                                                dbc.Button([
+                                                    html.I(className="fas fa-envelope me-1"),
+                                                    "Email Selected"
+                                                ], id="bulk-email-btn", color="warning", size="sm", outline=True),
+                                                dbc.Button([
+                                                    html.I(className="fas fa-times me-1"),
+                                                    "Clear Selection"
+                                                ], id="clear-selection-btn", color="secondary", size="sm", outline=True),
+                                            ], size="sm")
+                                        ], width="auto", className="ms-auto"),
+                                    ], className="align-items-center")
+                                ], id="bulk-actions-bar", style={"display": "none", "paddingBottom": "15px", "borderBottom": "1px solid #dee2e6", "marginBottom": "15px"}),
+                                
+                                # Reports table
                                 html.Div(id="reports-table-container", style={"minHeight": "400px"}),
                             ])
                         ], className="shadow-sm")
@@ -470,7 +502,28 @@ layout = html.Div([
     html.Div(id="current-share-filename", style={"display": "none"}),
     # Store to track which button was clicked
     dcc.Store(id="triggered-button-store", data=None),
+    # Store for bulk selected reports
+    dcc.Store(id="selected-reports-store", data=[]),
 ], className="g-0")
+
+
+def get_file_size_display(filename):
+    """Get human-readable file size for a report file"""
+    try:
+        generator = get_report_generator()
+        if generator:
+            filepath = os.path.join(generator.reports_dir, filename)
+            if os.path.exists(filepath):
+                size_bytes = os.path.getsize(filepath)
+                # Convert to human-readable format
+                for unit in ['B', 'KB', 'MB', 'GB']:
+                    if size_bytes < 1024.0:
+                        return f"{size_bytes:.1f} {unit}"
+                    size_bytes /= 1024.0
+                return f"{size_bytes:.1f} TB"
+    except Exception as e:
+        logger.warning(f"Could not get file size for {filename}: {e}")
+    return "N/A"
 
 
 def generate_reports_table(reports, search_term="", report_type_filter="all", 
@@ -525,21 +578,41 @@ def generate_reports_table(reports, search_term="", report_type_filter="all",
             "No reports match the current filters."
         ], color="info")
     
-    # organizing reports by generated date (latest first)
-    sorted_reports = sorted(filtered_reports, 
-                           key=lambda x: datetime.date.fromisoformat(x['date'].split()[0]),
-                           reverse=True)
+    # organizing reports by generated date (latest first) - robust sorting with error handling
+    def get_sort_key(report):
+        try:
+            date_str = report['date'].split()[0] if isinstance(report['date'], str) else str(report['date']).split()[0]
+            return datetime.date.fromisoformat(date_str)
+        except (ValueError, IndexError, AttributeError, TypeError):
+            # Fallback to epoch if date parsing fails
+            logger.warning(f"Could not parse date for report {report.get('filename', 'unknown')}: {report.get('date')}")
+            return datetime.date.min
     
-    # table header
+    sorted_reports = sorted(filtered_reports, key=get_sort_key, reverse=True)
+    
+    # table header with sort indicator and select all checkbox
     table_header = [
         html.Thead([
             html.Tr([
-                html.Th("Report Name", style={"width": "25%"}),
-                html.Th("Type", style={"width": "10%"}),
-                html.Th("Category", style={"width": "12%"}),
-                html.Th("Period", style={"width": "20%"}),
-                html.Th("Generated Date", style={"width": "12%"}),
-                html.Th("Actions", style={"width": "21%"})
+                html.Th([
+                    dcc.Checklist(
+                        id="select-all-reports-checkbox",
+                        options=[{"label": "", "value": "all"}],
+                        value=[],
+                        inline=True,
+                        style={"marginBottom": "0px"}
+                    )
+                ], style={"width": "3%", "textAlign": "center"}),
+                html.Th("Report Name", style={"width": "21%"}),
+                html.Th("Type", style={"width": "8%"}),
+                html.Th("Category", style={"width": "10%"}),
+                html.Th("Period", style={"width": "17%"}),
+                html.Th([
+                    html.I(className="fas fa-arrow-down me-1", style={"color": "#0D70E1", "fontSize": "0.85em"}),
+                    "Generated Date"
+                ], style={"width": "12%"}, title="Sorted by date (newest first)"),
+                html.Th("File Size", style={"width": "10%"}),
+                html.Th("Actions", style={"width": "19%"})
             ])
         ])
     ]
@@ -564,11 +637,24 @@ def generate_reports_table(reports, search_term="", report_type_filter="all",
             }.get(report_category, 'Combined')
             
             row = html.Tr([
+                html.Td([
+                    dcc.Checklist(
+                        id={"type": "report-checkbox", "index": report['filename']},
+                        options=[{"label": "", "value": report['filename']}],
+                        value=[],
+                        inline=True,
+                        style={"marginBottom": "0px"}
+                    )
+                ], style={"textAlign": "center"}),
                 html.Td(html.Strong(report['filename'])),
                 html.Td(report['report_type'].title(), className="text-center"),
                 html.Td(category_display, className="text-center"),
                 html.Td(f"{start_date_parsed.strftime('%Y-%m-%d')} to {end_date_parsed.strftime('%Y-%m-%d')}"),
                 html.Td(generated_date.strftime('%Y-%m-%d'), className="text-center"),
+                html.Td([
+                    html.I(className="fas fa-file-pdf me-1", style={"fontSize": "0.9em"}),
+                    get_file_size_display(report['filename'])
+                ], className="text-center", style={"fontSize": "0.9em"}),
                 html.Td([
                     dbc.ButtonGroup([
                         dbc.Button([
@@ -628,7 +714,7 @@ def generate_reports_table(reports, search_term="", report_type_filter="all",
 )
 def refresh_reports(n_clicks, search_term, report_type_filter, report_category_filter, 
                    start_date_str, end_date_str):
-    """Refresh and display reports with filtering"""
+    """Refresh and display reports with filtering - default sorted by date (newest first)"""
     try:
         # Parse date strings to date objects safely
         start_date = None
@@ -645,6 +731,7 @@ def refresh_reports(n_clicks, search_term, report_type_filter, report_category_f
         
         if generator:
             reports = generator.get_generated_reports()
+            # Reports are automatically sorted by date (newest first) in generate_reports_table
             return generate_reports_table(reports, search_term, report_type_filter, 
                                         report_category_filter, start_date, end_date)
         else:
@@ -869,59 +956,55 @@ def generate_custom_report(n_clicks, report_category, report_type, start_date_st
         return no_update, no_update
     
     try:
-        generator = get_report_generator()
-        if not generator and session.get('db_connection_string'):
-            from .reports import initialize_report_generator
-            generator = initialize_report_generator(session['db_connection_string'])
-        
-        if generator:
-            # For timeline reports, use the timeline filters
-            if report_category == "timeline":
-                if report_type == "yearly":
-                    # Use current year as default
-                    start_date = datetime.date(datetime.date.today().year, 1, 1)
-                    end_date = datetime.date(datetime.date.today().year, 12, 31)
-                elif report_type == "monthly":
-                    if not timeline_year:
-                        return dbc.Alert([
-                            html.I(className="fas fa-exclamation-triangle me-2"),
-                            "Please select a year for monthly timeline report."
-                        ], color="warning"), no_update
-                    start_date = datetime.date(timeline_year, 1, 1)
-                    end_date = datetime.date(timeline_year, 12, 31)
-                elif report_type == "weekly":
-                    if not timeline_year or not timeline_month:
-                        return dbc.Alert([
-                            html.I(className="fas fa-exclamation-triangle me-2"),
-                            "Please select year and month for weekly timeline report."
-                        ], color="warning"), no_update
-                    start_date = datetime.date(timeline_year, timeline_month, 1)
-                    # Get last day of month
-                    from dateutil.relativedelta import relativedelta
-                    end_date = start_date + relativedelta(months=1) - datetime.timedelta(days=1)
-                elif report_type == "daily":
-                    if not timeline_year or not timeline_month:
-                        return dbc.Alert([
-                            html.I(className="fas fa-exclamation-triangle me-2"),
-                            "Please select year and month for daily timeline report."
-                        ], color="warning"), no_update
-                    start_date = datetime.date(timeline_year, timeline_month, 1)
-                    from dateutil.relativedelta import relativedelta
-                    end_date = start_date + relativedelta(months=1) - datetime.timedelta(days=1)
-                else:
-                    start_date = datetime.date.fromisoformat(start_date_str)
-                    end_date = datetime.date.fromisoformat(end_date_str)
+        # Compute date range first (independent of generator availability)
+        if report_category == "timeline":
+            if report_type == "yearly":
+                start_date = datetime.date(datetime.date.today().year, 1, 1)
+                end_date = datetime.date(datetime.date.today().year, 12, 31)
+            elif report_type == "monthly":
+                if not timeline_year:
+                    return dbc.Toast([
+                        html.I(className="fas fa-exclamation-triangle me-2"),
+                        "Please select a year for monthly timeline report."
+                    ], header="Missing Year", icon="warning", is_open=True, dismissable=True, duration=4000,
+                    style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
+                start_date = datetime.date(timeline_year, 1, 1)
+                end_date = datetime.date(timeline_year, 12, 31)
+            elif report_type == "weekly":
+                if not timeline_year or not timeline_month:
+                    return dbc.Toast([
+                        html.I(className="fas fa-exclamation-triangle me-2"),
+                        "Please select year and month for weekly timeline report."
+                    ], header="Missing Filters", icon="warning", is_open=True, dismissable=True, duration=4000,
+                    style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
+                start_date = datetime.date(timeline_year, timeline_month, 1)
+                from dateutil.relativedelta import relativedelta
+                end_date = start_date + relativedelta(months=1) - datetime.timedelta(days=1)
+            elif report_type == "daily":
+                if not timeline_year or not timeline_month:
+                    return dbc.Toast([
+                        html.I(className="fas fa-exclamation-triangle me-2"),
+                        "Please select year and month for daily timeline report."
+                    ], header="Missing Filters", icon="warning", is_open=True, dismissable=True, duration=4000,
+                    style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
+                start_date = datetime.date(timeline_year, timeline_month, 1)
+                from dateutil.relativedelta import relativedelta
+                end_date = start_date + relativedelta(months=1) - datetime.timedelta(days=1)
             else:
-                # Standard date range for non-timeline reports
                 start_date = datetime.date.fromisoformat(start_date_str)
                 end_date = datetime.date.fromisoformat(end_date_str)
-            
-            # Validate date range
-            if start_date > end_date:
-                return dbc.Alert([
-                    html.I(className="fas fa-exclamation-triangle me-2"),
-                    "Start date cannot be after end date."
-            ], color="danger"), no_update
+        else:
+            # Standard date range for non-timeline reports
+            start_date = datetime.date.fromisoformat(start_date_str)
+            end_date = datetime.date.fromisoformat(end_date_str)
+
+        # Validate date range
+        if start_date > end_date:
+            return dbc.Toast([
+                html.I(className="fas fa-exclamation-triangle me-2"),
+                "Start date cannot be after end date."
+            ], header="Invalid Dates", icon="danger", is_open=True, dismissable=True, duration=4000,
+            style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
         
         # Limit date range
         if (end_date - start_date).days > 365:
@@ -943,43 +1026,46 @@ def generate_custom_report(n_clicks, report_category, report_type, start_date_st
                 filename = os.path.basename(filepath)
                 # Fetch updated reports list to display the newly generated report
                 reports = generator.get_generated_reports()
-                return (
-                    dbc.Alert([
-                        html.I(className="fas fa-check-circle me-2"),
-                        f"Report generated successfully: {filename}"
-                    ], color="success"),
-                    generate_reports_table(reports)
-                )
+                toast = dbc.Toast([
+                    html.I(className="fas fa-check-circle me-2"),
+                    f"Report generated successfully: {filename}"
+                ], header="Report Generated", icon="success", is_open=True, dismissable=True, duration=4000,
+                style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+                return toast, generate_reports_table(reports)
             else:
-                return (
-                    dbc.Alert([
-                        html.I(className="fas fa-exclamation-triangle me-2"),
-                        "Failed to generate report. Please check the logs."
-                    ], color="warning"),
-                    no_update
-                )
-        else:
-            return (
-                dbc.Alert([
+                toast = dbc.Toast([
                     html.I(className="fas fa-exclamation-triangle me-2"),
-                    "Reports system not initialized. Please connect to database first."
-                ], color="danger"),
-                no_update
-            )
+                    "Failed to generate report. Please check the logs."
+                ], header="Generation Failed", icon="danger", is_open=True, dismissable=True, duration=5000,
+                style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+                return toast, no_update
+        else:
+            toast = dbc.Toast([
+                html.I(className="fas fa-exclamation-triangle me-2"),
+                "Reports system not initialized. Please connect to database first."
+            ], header="Not Ready", icon="danger", is_open=True, dismissable=True, duration=5000,
+            style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+            return toast, no_update
     except Exception as e:
         logger.error(f"Error generating report: {e}")
-        return (
-            dbc.Alert([
-                html.I(className="fas fa-exclamation-triangle me-2"),
-                f"Error generating report: {str(e)}"
-            ], color="danger"),
-            no_update
-        )
+        toast = dbc.Toast([
+            html.I(className="fas fa-exclamation-triangle me-2"),
+            f"Error generating report: {str(e)}"
+        ], header="Error", icon="danger", is_open=True, dismissable=True, duration=5000,
+        style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+        return toast, no_update
+
+
+# Ageing summary PDF is generated via the Report Category -> Ageing Summary option
 
 
 # Store selected filenames when buttons are clicked (improved robustness)
 @callback(
-    [Output("current-delete-filename", "children"),
+    [Output("current-delete-filename", "children", allow_duplicate= True),
      Output("triggered-button-store", "data")],
     Input({"type": "delete-report", "index": ALL}, "n_clicks"),
     State({"type": "delete-report", "index": ALL}, "id"),
@@ -1024,7 +1110,7 @@ def store_preview_filename(n_clicks, ids):
 
 # Store selected filename for email action
 @callback(
-    Output("current-email-filename", "children"),
+    Output("current-email-filename", "children", allow_duplicate= True),
     Input({"type": "email-report", "index": ALL}, "n_clicks"),
     State({"type": "email-report", "index": ALL}, "id"),
     prevent_initial_call=True
@@ -1044,7 +1130,119 @@ def store_email_filename(n_clicks, ids):
     return no_update
 
 
+# ============= BULK SELECTION CALLBACKS =============
+
+# Update selected reports when individual checkboxes change
+@callback(
+    [Output("selected-reports-store", "data"),
+     Output("bulk-actions-bar", "style"),
+     Output("bulk-selection-count", "children")],
+    [Input({"type": "report-checkbox", "index": ALL}, "value"),
+     Input("select-all-reports-checkbox", "value")],
+    [State({"type": "report-checkbox", "index": ALL}, "id"),
+     State("reports-table-container", "children")],
+    prevent_initial_call=False
+)
+def update_selected_reports(checkbox_values, select_all_value, checkbox_ids, table_content):
+    """Update the store of selected reports and show/hide bulk actions bar"""
+    ctx = dash.callback_context
+    
+    selected_reports = []
+    
+    # If select all is checked, get all report filenames from table
+    if select_all_value and len(select_all_value) > 0:
+        if checkbox_ids:
+            selected_reports = [cb_id['index'] for cb_id in checkbox_ids]
+    else:
+        # Collect selected reports from individual checkboxes
+        if checkbox_ids and checkbox_values:
+            for i, cb_id in enumerate(checkbox_ids):
+                if i < len(checkbox_values) and checkbox_values[i] and len(checkbox_values[i]) > 0:
+                    selected_reports.append(cb_id['index'])
+    
+    # Determine if bulk actions bar should be visible
+    bar_style = {"display": "block", "paddingBottom": "15px", "borderBottom": "1px solid #dee2e6", "marginBottom": "15px"} if selected_reports else {"display": "none"}
+    
+    # Create selection count text
+    count_text = f"{len(selected_reports)} report{'s' if len(selected_reports) != 1 else ''} selected" if selected_reports else ""
+    
+    return selected_reports, bar_style, count_text
+
+
+# Clear selection
+@callback(
+    [Output("select-all-reports-checkbox", "value"),
+     Output({"type": "report-checkbox", "index": ALL}, "value")],
+    Input("clear-selection-btn", "n_clicks"),
+    prevent_initial_call=True
+)
+def clear_selection(n_clicks):
+    """Clear all selections"""
+    if n_clicks:
+        return [], [[] for _ in range(len(dash.callback_context.outputs_list[1]))] if dash.callback_context else [], []
+    return no_update, no_update
+
+
+# Bulk delete confirmation
+@callback(
+    [Output("delete-modal", "is_open", allow_duplicate= True),
+     Output("delete-modal-content", "children", allow_duplicate= True),
+     Output("current-delete-filename", "children", allow_duplicate= True)],
+    Input("bulk-delete-btn", "n_clicks"),
+    State("selected-reports-store", "data"),
+    prevent_initial_call=True
+)
+def bulk_delete_confirmation(n_clicks, selected_reports):
+    """Show confirmation for bulk delete"""
+    if not selected_reports or len(selected_reports) == 0:
+        return False, no_update, no_update
+    
+    # Store as special format to indicate bulk delete
+    bulk_marker = "BULK_DELETE:" + ",".join(selected_reports)
+    
+    content = html.Div([
+        html.P([
+            html.Strong(f"Delete {len(selected_reports)} report{'s' if len(selected_reports) != 1 else ''}?"),
+            html.Br(),
+            html.Small("This action cannot be undone.", className="text-danger")
+        ]),
+        html.Div([
+            html.Ul([
+                html.Li(report) for report in selected_reports[:5]
+            ]),
+            html.Small(f"and {len(selected_reports) - 5} more..." if len(selected_reports) > 5 else "")
+        ], className="small text-muted")
+    ])
+    
+    return True, content, bulk_marker
+
+
+# Bulk email modal
+@callback(
+    [Output("email-modal", "is_open", allow_duplicate= True),
+     Output("email-recipient-input", "value", allow_duplicate= True),
+     Output("email-subject-input", "value",allow_duplicate= True),
+     Output("email-message-input", "value", allow_duplicate= True),
+     Output("current-email-filename", "children", allow_duplicate= True)],
+    Input("bulk-email-btn", "n_clicks"),
+    State("selected-reports-store", "data"),
+    prevent_initial_call=True
+)
+def bulk_email_modal(n_clicks, selected_reports):
+    """Show email modal for bulk email"""
+    if not selected_reports or len(selected_reports) == 0:
+        return False, "", "", "", no_update
+    
+    # Store as special format to indicate bulk email
+    bulk_marker = "BULK_EMAIL:" + ",".join(selected_reports)
+    default_subject = f"Sales Reports ({len(selected_reports)} files)"
+    default_message = f"Please find the attached sales reports ({len(selected_reports)} files)."
+    
+    return True, "", default_subject, default_message, bulk_marker
+
+
 # Store selected filename for share action
+
 @callback(
     Output("current-share-filename", "children"),
     Input({"type": "share-report", "index": ALL}, "n_clicks"),
@@ -1122,10 +1320,10 @@ def copy_link_to_clipboard(n_clicks, link):
 
 # Control email modal
 @callback(
-    [Output("email-modal", "is_open"),
-     Output("email-recipient-input", "value"),
-     Output("email-subject-input", "value"),
-     Output("email-message-input", "value")],
+    [Output("email-modal", "is_open", allow_duplicate= True),
+     Output("email-recipient-input", "value", allow_duplicate= True),
+     Output("email-subject-input", "value", allow_duplicate= True),
+     Output("email-message-input", "value", allow_duplicate= True)],
     [Input("current-email-filename", "children"),
      Input("cancel-email-btn", "n_clicks"),
      Input("send-email-btn", "n_clicks")],
@@ -1154,7 +1352,7 @@ def control_email_modal(filename, cancel_clicks, send_clicks):
 
 # Control delete modal
 @callback(
-    Output("delete-modal", "is_open"),
+    Output("delete-modal", "is_open", allow_duplicate= True),
     [Input("triggered-button-store", "data"),
      Input("cancel-delete-btn", "n_clicks"),
      Input("confirm-delete-btn", "n_clicks")],
@@ -1207,9 +1405,9 @@ def control_preview_modal(triggered_button, close_clicks):
 
 # Populate delete modal content
 @callback(
-    Output("delete-modal-content", "children"),
+    Output("delete-modal-content", "children", allow_duplicate= True),
     Input("current-delete-filename", "children"),
-    prevent_initial_call=False
+    prevent_initial_call=True
 )
 def populate_delete_modal(filename):
     """Populate delete modal content"""
@@ -1325,7 +1523,8 @@ def populate_preview_modal(filename):
 
 # Handle sending email
 @callback(
-    Output("generate-report-status", "children", allow_duplicate=True),
+    [Output("generate-report-status", "children", allow_duplicate=True),
+     Output("selected-reports-store", "data", allow_duplicate=True)],
     [Input("send-email-btn", "n_clicks")],
     [State("current-email-filename", "children"),
      State("email-recipient-input", "value"),
@@ -1334,130 +1533,204 @@ def populate_preview_modal(filename):
     prevent_initial_call=True
 )
 def send_email(send_clicks, filename, recipient_emails, subject, message):
-    """Send report via email using the report generator's built-in method"""
+    """Send report(s) via email - supports both single and bulk operations"""
     if send_clicks is None or not filename:
-        return no_update
+        return no_update, no_update
 
     try:
         # Validate inputs
         if not recipient_emails:
-            return dbc.Alert([
+            return dbc.Toast([
                 html.I(className="fas fa-exclamation-triangle me-2"),
                 "Please enter at least one recipient email address."
-            ], color="danger")
+            ], header="Missing Recipients", icon="danger", is_open=True, dismissable=True, duration=4000,
+            style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
 
         # Parse recipient emails
         recipients = [email.strip() for email in recipient_emails.split(',') if email.strip()]
         if not recipients:
-            return dbc.Alert([
+            return dbc.Toast([
                 html.I(className="fas fa-exclamation-triangle me-2"),
                 "Please enter valid email addresses."
-            ], color="danger")
+            ], header="Invalid Emails", icon="danger", is_open=True, dismissable=True, duration=4000,
+            style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
 
         # Get report generator
         generator = get_report_generator()
         if not generator:
-            return dbc.Alert([
+            return dbc.Toast([
                 html.I(className="fas fa-exclamation-triangle me-2"),
                 "Reports system not initialized. Please connect to database first."
-            ], color="danger")
+            ], header="Not Ready", icon="danger", is_open=True, dismissable=True, duration=4000,
+            style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
 
-        # Construct full file path
-        filepath = os.path.join(generator.reports_dir, filename)
+        # Check if this is a bulk operation
+        is_bulk = filename.startswith("BULK_EMAIL:")
         
-        # Send email using the built-in method
-        success, result_message = generator.send_report_via_email(
-            filepath=filepath,
-            recipient_emails=recipients,
-            subject=subject,
-            message=message
-        )
-
-        if success:
-            return dbc.Alert([
+        if is_bulk:
+            # Bulk email operation
+            file_list = filename.replace("BULK_EMAIL:", "").split(",")
+            successful = 0
+            failed = 0
+            
+            for fname in file_list:
+                try:
+                    filepath = os.path.join(generator.reports_dir, fname.strip())
+                    success, _ = generator.send_report_via_email(
+                        filepath=filepath,
+                        recipient_emails=recipients,
+                        subject=subject,
+                        message=message
+                    )
+                    if success:
+                        successful += 1
+                    else:
+                        failed += 1
+                except Exception as e:
+                    logger.warning(f"Failed to email {fname}: {e}")
+                    failed += 1
+            
+            message_text = f"{successful} report{'s' if successful != 1 else ''} sent successfully"
+            if failed > 0:
+                message_text += f", {failed} failed"
+            
+            return dbc.Toast([
                 html.I(className="fas fa-check-circle me-2"),
-                f"Report sent successfully to {', '.join(recipients)}"
-            ], color="success")
+                message_text
+            ], header="Bulk Email Complete", icon="success", is_open=True, dismissable=True, duration=4000,
+            style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), []
         else:
-            return dbc.Alert([
-                html.I(className="fas fa-exclamation-triangle me-2"),
-                f"Failed to send email: {result_message}"
-            ], color="danger")
+            # Single email operation
+            filepath = os.path.join(generator.reports_dir, filename)
+            
+            success, result_message = generator.send_report_via_email(
+                filepath=filepath,
+                recipient_emails=recipients,
+                subject=subject,
+                message=message
+            )
+
+            if success:
+                return dbc.Toast([
+                    html.I(className="fas fa-check-circle me-2"),
+                    f"Report sent successfully to {', '.join(recipients)}"
+                ], header="Email Sent", icon="success", is_open=True, dismissable=True, duration=4000,
+                style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
+            else:
+                return dbc.Toast([
+                    html.I(className="fas fa-exclamation-triangle me-2"),
+                    f"Failed to send email: {result_message}"
+                ], header="Send Failed", icon="danger", is_open=True, dismissable=True, duration=5000,
+                style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
 
     except Exception as e:
         logger.error(f"Error sending email: {e}")
-        return dbc.Alert([
+        return dbc.Toast([
             html.I(className="fas fa-exclamation-triangle me-2"),
             f"Error sending email: {str(e)}"
-        ], color="danger")
+        ], header="Error", icon="danger", is_open=True, dismissable=True, duration=5000,
+        style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000}), no_update
 
 
 @callback(
     [Output("generate-report-status", "children", allow_duplicate=True),
      Output("reports-table-container", "children", allow_duplicate=True),
-     Output("preview-modal", "is_open", allow_duplicate=True)],
+     Output("preview-modal", "is_open", allow_duplicate=True),
+     Output("selected-reports-store", "data", allow_duplicate=True)],
     Input("confirm-delete-btn", "n_clicks"),
     State("current-delete-filename", "children"),
     prevent_initial_call=True
 )
 def delete_report(confirm_clicks, filename):
+    """Delete report(s) - supports both single and bulk operations"""
     if not ctx.triggered or confirm_clicks is None:
-        return no_update, no_update, no_update
+        return no_update, no_update, no_update, no_update
     
     try:
         if filename and filename != no_update:
             generator = get_report_generator()
             if generator:
-                success, message = generator.delete_report(filename)
-                if success:
+                # Check if this is a bulk delete operation
+                is_bulk = filename.startswith("BULK_DELETE:")
+                
+                if is_bulk:
+                    # Bulk delete operation
+                    file_list = filename.replace("BULK_DELETE:", "").split(",")
+                    successful = 0
+                    failed = 0
+                    
+                    for fname in file_list:
+                        try:
+                            success, _ = generator.delete_report(fname.strip())
+                            if success:
+                                successful += 1
+                            else:
+                                failed += 1
+                        except Exception as e:
+                            logger.warning(f"Failed to delete {fname}: {e}")
+                            failed += 1
+                    
                     # Fetch updated reports list
                     reports = generator.get_generated_reports()
-                    return (
-                        dbc.Alert([
+                    
+                    message_text = f"{successful} report{'s' if successful != 1 else ''} deleted successfully"
+                    if failed > 0:
+                        message_text += f", {failed} failed"
+                    
+                    toast = dbc.Toast([
+                        html.I(className="fas fa-check-circle me-2"),
+                        message_text
+                    ], header="Bulk Delete Complete", icon="success", is_open=True, dismissable=True, duration=4000,
+                    style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+                    return toast, generate_reports_table(reports), False, []
+                else:
+                    # Single delete operation
+                    success, message = generator.delete_report(filename)
+                    if success:
+                        # Fetch updated reports list
+                        reports = generator.get_generated_reports()
+                        toast = dbc.Toast([
                             html.I(className="fas fa-check-circle me-2"),
                             f"Report '{filename}' deleted successfully!"
-                        ], color="success"),
-                        generate_reports_table(reports),
-                        False  # Close preview modal
-                    )
-                else:
-                    return (
-                        dbc.Alert([
+                        ], header="Deleted", icon="success", is_open=True, dismissable=True, duration=4000,
+                        style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+                        return toast, generate_reports_table(reports), False, no_update
+                    else:
+                        toast = dbc.Toast([
                             html.I(className="fas fa-exclamation-triangle me-2"),
                             f"Failed to delete report: {message}"
-                        ], color="danger"),
-                        no_update,
-                        no_update
-                    )
+                        ], header="Delete Failed", icon="danger", is_open=True, dismissable=True, duration=5000,
+                        style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+                        return toast, no_update, no_update, no_update
             else:
-                return (
-                    dbc.Alert([
-                        html.I(className="fas fa-exclamation-triangle me-2"),
-                        "Reports system not initialized"
-                    ], color="danger"),
-                    no_update,
-                    no_update
-                )
+                toast = dbc.Toast([
+                    html.I(className="fas fa-exclamation-triangle me-2"),
+                    "Reports system not initialized"
+                ], header="Not Ready", icon="danger", is_open=True, dismissable=True, duration=4000,
+                style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+                return toast, no_update, no_update, no_update
         else:
-            return (
-                dbc.Alert([
+                toast = dbc.Toast([
                     html.I(className="fas fa-exclamation-triangle me-2"),
                     "Could not determine which report to delete"
-                ], color="danger"),
-                no_update,
-                no_update
-            )
+                ], header="Error", icon="danger", is_open=True, dismissable=True, duration=4000,
+                style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+                return toast, no_update, no_update, no_update
             
     except Exception as e:
         logger.error(f"Error deleting report: {e}")
-        return (
-            dbc.Alert([
-                html.I(className="fas fa-exclamation-triangle me-2"),
-                f"Error deleting report: {str(e)}"
-            ], color="danger"),
-            no_update,
-            no_update
-        )
+        toast = dbc.Toast([
+            html.I(className="fas fa-exclamation-triangle me-2"),
+            f"Error deleting report: {str(e)}"
+        ], header="Error", icon="danger", is_open=True, dismissable=True, duration=5000,
+        style={"position": "fixed", "top": "1rem", "right": "1rem", "zIndex": 2000})
+
+        return toast, no_update, no_update, no_update
 
 
 # ============= AUTOMATION MANAGEMENT CALLBACKS =============

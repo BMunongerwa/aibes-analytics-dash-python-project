@@ -106,3 +106,51 @@ def cached_read_sql(user_id, engine, sql, params=None, cache_key=None, timeout=6
     except Exception:
         pass
     return df
+
+def cached_batch_ageing_fetch(user_id, engine, customer_ids, timeout=2400):
+    """Fetch ageing analyses for a batch of customer IDs with optimized caching.
+    
+    This function creates a hash of the customer IDs to use as a cache key,
+    allowing efficient batch fetching and caching of ageing data.
+    
+    Args:
+        user_id: User identifier for cache scoping
+        engine: Database engine connection
+        customer_ids: List/tuple of customer IDs to fetch ageing data for
+        timeout: Cache timeout in seconds (default 2400 = 40 minutes)
+    
+    Returns:
+        pandas.DataFrame with ageing analyses data
+    """
+    if not customer_ids or user_id is None:
+        return pd.DataFrame()
+    
+    # Create a hash of the sorted customer IDs for the cache key
+    sorted_ids = sorted([str(cid) for cid in customer_ids if cid])
+    ids_hash = hashlib.md5('|'.join(sorted_ids).encode()).hexdigest()[:8]
+    cache_key = f'ageing_batch_{ids_hash}'
+    
+    # Check cache first
+    cached = get_cache(user_id, cache_key)
+    if cached is not None:
+        try:
+            return cached.copy()
+        except Exception:
+            return cached
+    
+    # Fetch from database if not cached
+    try:
+        placeholders = ','.join(['%s'] * len(sorted_ids))
+        query = f"SELECT customer_account_id, bal_120_plus, bal_120, bal_90, bal_60, bal_30 FROM ageing_analyses WHERE customer_account_id IN ({placeholders})"
+        df = pd.read_sql(query, engine, params=tuple(sorted_ids))
+        
+        # Store in cache
+        try:
+            set_cache(user_id, cache_key, df, timeout=timeout)
+        except Exception:
+            pass
+        
+        return df
+    except Exception as e:
+        print(f"Error in cached_batch_ageing_fetch: {e}")
+        return pd.DataFrame()

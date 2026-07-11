@@ -338,6 +338,68 @@ layout = html.Div([
             ], width=12, lg=1, className="d-flex align-items-center justify-content-center"),
 
         ]),
+        
+        # Composite Stands Chart: Available / Reserved / Sold
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        dbc.Row([
+                            dbc.Col(html.Div([
+                                html.I(className="fas fa-layer-group me-2"),
+                                "Stands Composition - Available / Reserved / Sold"
+                            ]), width=8),
+                            dbc.Col(
+                                dcc.RadioItems(
+                                    id="stands-composite-view-mode",
+                                    options=[
+                                        {"label": "Chart", "value": "chart"},
+                                        {"label": "Table", "value": "table"}
+                                    ],
+                                    value="chart",
+                                    labelStyle={"display": "inline-block", "marginRight": "1rem", "fontSize": "0.85rem"},
+                                    inputStyle={"marginRight": "0.35rem"}
+                                ),
+                                width=4,
+                                className="d-flex align-items-center justify-content-end"
+                            )
+                        ], className="g-2 align-items-center")
+                    ]),
+                    dbc.CardBody([
+                        html.Div([
+                            dcc.Graph(id="stands-composite-chart", style={"height": "100%"})
+                        ], id="stands-composite-chart-container", style={"display": "block", "height": "100%"}),
+                        html.Div([
+                            dash_table.DataTable(
+                                id="stands-composite-data-table",
+                                columns=[],
+                                data=[],
+                                page_size=10,
+                                style_table={"overflowX": "auto", "height": "100%"},
+                                style_cell={
+                                    "textAlign": "left",
+                                    "padding": "8px",
+                                    "fontFamily": "Arial, sans-serif",
+                                    "whiteSpace": "normal",
+                                    "height": "auto"
+                                },
+                                style_header={
+                                    "backgroundColor": "#007bff",
+                                    "color": "white",
+                                    "fontWeight": "bold"
+                                },
+                                style_data_conditional=[
+                                    {
+                                        "if": {"row_index": "odd"},
+                                        "backgroundColor": "#f8f9fa"
+                                    }
+                                ]
+                            )
+                        ], id="stands-composite-table-container", style={"display": "none", "height": "100%", "overflowY": "auto"})
+                    ], style={"padding": "1rem", "height": "720px"})
+                ], className="mb-4 shadow", style={"height": "740px"})
+            ], width=12)
+        ]),
         dbc.Row([
                         
             dbc.Col([
@@ -1853,6 +1915,9 @@ def download_summary_csv(n_clicks, stands_sold, stands_reserved, stands_availabl
      Output("total-projects", "children"),
      Output("stands-target-comparison-chart", "figure"),
      Output("residential-commercial-chart", "figure"),
+     Output("stands-composite-chart", "figure"),
+     Output("stands-composite-data-table", "columns"),
+     Output("stands-composite-data-table", "data"),
      Output("agent-performance-chart", "figure"),
      Output("project-data-table", "columns"),
      Output("project-data-table", "data"),
@@ -1872,7 +1937,11 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
         empty_fig = go.Figure()
         empty_fig.update_layout(title="No Data - Please Connect to Database")
         
-        return ["0", "0", "0", "0", empty_fig, empty_fig, empty_fig, [], [], [], []]
+        return [
+            "0", "0", "0", "0",
+            empty_fig, empty_fig, empty_fig, empty_fig,
+            [], [], [], [], [], []
+        ]
     
     try:
         # Build WHERE clause based on all filters for stands data
@@ -2051,6 +2120,108 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
             print(f"Error creating residential/commercial chart: {e}")
             donut_fig = go.Figure()
             donut_fig.update_layout(title="No Residential/Commercial Data", height=250)
+
+        # Composite Stands Chart (Available / Reserved / Sold)
+        try:
+            # Merge stands and sold data on the phase/project name
+            if (not stands_df.empty) or (not sold_df.empty):
+                left_df = stands_df.copy() if not stands_df.empty else pd.DataFrame()
+                right_df = sold_df[['phase_name', 'stands_sold']].copy() if not sold_df.empty and 'phase_name' in sold_df.columns else pd.DataFrame()
+
+                # Ensure we have a consistent phase_name column
+                if 'phase_name' not in left_df.columns and 'project_name' in left_df.columns:
+                    left_df.rename(columns={'project_name': 'phase_name'}, inplace=True)
+                if 'phase_name' not in right_df.columns and 'project_name' in right_df.columns:
+                    right_df.rename(columns={'project_name': 'phase_name'}, inplace=True)
+
+                composite_df = pd.merge(left_df, right_df, on='phase_name', how='outer')
+                composite_df = composite_df.fillna(0)
+                for col in ['stands_available', 'stands_reserved', 'stands_sold']:
+                    if col in composite_df.columns:
+                        composite_df[col] = composite_df[col].astype(int)
+                if 'phase_name' in composite_df.columns:
+                    composite_df = composite_df.sort_values('phase_name')
+
+                composite_table_columns = [
+                    {"name": "Phase / Project", "id": "phase_name"},
+                    {"name": "Available", "id": "stands_available"},
+                    {"name": "Reserved", "id": "stands_reserved"},
+                    {"name": "Sold", "id": "stands_sold"}
+                ]
+                composite_table_data = composite_df.to_dict('records')
+
+                composite_fig = go.Figure()
+                composite_fig.add_trace(go.Bar(
+                    name='Available',
+                    x=composite_df['phase_name'],
+                    y=composite_df.get('stands_available', []),
+                    marker_color='#007bff',
+                    text=[f"{int(v):,}" for v in composite_df.get('stands_available', [])],
+                    textposition='auto'
+                ))
+                composite_fig.add_trace(go.Bar(
+                    name='Reserved',
+                    x=composite_df['phase_name'],
+                    y=composite_df.get('stands_reserved', []),
+                    marker_color='#ffc107',
+                    text=[f"{int(v):,}" for v in composite_df.get('stands_reserved', [])],
+                    textposition='auto'
+                ))
+                composite_fig.add_trace(go.Bar(
+                    name='Sold',
+                    x=composite_df['phase_name'],
+                    y=composite_df.get('stands_sold', []),
+                    marker_color='#28a745',
+                    text=[f"{int(v):,}" for v in composite_df.get('stands_sold', [])],
+                    textposition='auto'
+                ))
+
+                # Format title with period and grouping info
+                period_title = str(selected_year)
+                if selected_month and selected_month != 0:
+                    month_name = calendar.month_name[selected_month]
+                    period_title += f" - {month_name}"
+                    if selected_week and selected_week != 0:
+                        actual_week = selected_week - 100 if selected_week > 100 else selected_week
+                        period_title += f" - Week {actual_week}"
+                if selected_project and selected_project != 0:
+                    try:
+                        project_name_df = cache_utils.cached_read_sql(session.get('user_id'), engine, f"SELECT name FROM Projects WHERE id = {selected_project}")
+                        if not project_name_df.empty:
+                            project_name = project_name_df.iloc[0]['name']
+                            period_title += f" - {project_name}"
+                    except Exception:
+                        pass
+
+                phase_mode = "Project" if selected_project == 0 else ("General Plan" if phase_grouping == "general_plan" else "Class Category")
+                composite_fig.update_layout(
+                    title=f'Stands Composition by {phase_mode} ({period_title})',
+                    barmode='group',
+                    bargap=0.15,
+                    bargroupgap=0.1,
+                    template='plotly_white',
+                    xaxis_tickangle=-45,
+                    height=600,
+                    legend=dict(
+                        orientation="h",
+                        yanchor="bottom",
+                        y=1.02,
+                        xanchor="right",
+                        x=1
+                    ),
+                    margin=dict(l=20, r=20, t=60, b=100)
+                )
+            else:
+                composite_fig = go.Figure()
+                composite_fig.update_layout(title="No Data Available", height=250)
+                composite_table_columns = []
+                composite_table_data = []
+        except Exception as e:
+            print(f"Error creating composite stands chart: {e}")
+            composite_fig = go.Figure()
+            composite_fig.update_layout(title="No Data Available", height=250)
+            composite_table_columns = []
+            composite_table_data = []
         
         # Stands Sold vs Target Comparison Chart - Updated with phase grouping
         try:
@@ -2298,6 +2469,9 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
             f"{total_projects:,}", 
             comparison_fig,
             donut_fig,
+            composite_fig,
+            composite_table_columns,
+            composite_table_data,
             agent_fig,
             project_table_columns,
             project_table_data,
@@ -2310,7 +2484,22 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
         empty_fig = go.Figure()
         empty_fig.update_layout(title="Error Loading Data")
         
-        return ["0", "0", "0", "0", empty_fig, empty_fig, empty_fig, [], [], [], []]
+        return [
+            "0", "0", "0", "0",
+            empty_fig, empty_fig, empty_fig, empty_fig,
+            [], [], [], [], [], []
+        ]
     finally:
         if engine:
             engine.dispose()
+
+
+@callback(
+    Output("stands-composite-chart-container", "style"),
+    Output("stands-composite-table-container", "style"),
+    Input("stands-composite-view-mode", "value"),
+)
+def update_stands_composite_view_mode(view_mode):
+    if view_mode == "table":
+        return {"display": "none"}, {"display": "block", "height": "100%", "overflowY": "auto"}
+    return {"display": "block", "height": "100%"}, {"display": "none"}

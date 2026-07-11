@@ -350,6 +350,7 @@ def generate_pdf_download(df, query_info, engine=None, filename="custom_analysis
             fontName='Helvetica-Bold',
             fontSize=9,
             leading=11,
+            textColor=colors.white,
             wordWrap='CJK'
         )
 
@@ -377,8 +378,8 @@ def generate_pdf_download(df, query_info, engine=None, filename="custom_analysis
         table = Table(table_data, repeatRows=1, colWidths=column_widths, hAlign='LEFT')
 
         style_commands = [
-            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#092f53')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
             ('FONTSIZE', (0, 0), (-1, 0), 9),
             ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
@@ -424,6 +425,33 @@ layout = html.Div([
     dcc.Store(id='custom-analysis-query-data', storage_type='session'),
     dcc.Store(id='custom-analysis-results', storage_type='session'),
     dcc.Store(id='custom-analysis-column-order', storage_type='session'),
+    dcc.Store(id='custom-analysis-selected-column', storage_type='session'),
+    dcc.Store(id='custom-analysis-order-checkbox-state', storage_type='session'),
+    dcc.Store(id='pdf-generation-status', storage_type='memory'),
+    dcc.Interval(id='pdf-progress-interval', interval=100, disabled=True),
+
+    # Toast notifications container
+    html.Div(id='pdf-toast-container', style={'position': 'fixed', 'top': '20px', 'right': '20px', 'zIndex': 9999}),
+
+    # Loading modal for PDF generation
+    dbc.Modal([
+        dbc.ModalBody([
+            dbc.Row([
+                dbc.Col([
+                    html.Div([
+                        html.Div(className='spinner-border text-primary me-3', role='status', style={'display': 'inline-block', 'width': '2rem', 'height': '2rem'}),
+                        html.Span('Generating PDF Report...', style={'display': 'inline-block', 'verticalAlign': 'middle', 'fontSize': '16px'})
+                    ], style={'textAlign': 'center'})
+                ])
+            ], className='mb-3'),
+            dbc.Row([
+                dbc.Col([
+                    dbc.Progress(id='pdf-progress-bar', value=0, className='mb-2'),
+                    html.P(id='pdf-progress-text', className='text-center text-muted small')
+                ])
+            ])
+        ])
+    ], id='pdf-loading-modal', centered=True, backdrop='static', keyboard=False, is_open=False),
 
     dbc.Container([
         # Header
@@ -686,27 +714,41 @@ def update_columns_selection(selected_tables, schema):
         if table in schema:
             table_columns = schema[table]
 
-            # Create column checkboxes for this table
+            # Create column rows for this table as a vertical list
             column_checkboxes = []
             for col in table_columns:
-                checkbox_id = f"col-{table}-{col['name']}"
-                # Include a small alias input so users can rename columns
                 column_checkboxes.append(
-                    dbc.Col([
-                        dbc.Checkbox(
-                            id={'type': 'column-checkbox', 'table': table, 'column': col['name']},
-                            label=f"{col['name']} ({col['type']})",
-                            value=False,
-                            className="mb-1"
-                        ),
-                        dbc.Input(
-                            id={'type': 'column-alias-input', 'table': table, 'column': col['name']},
-                            placeholder='Alias (optional)',
-                            type='text',
-                            value='',
-                            className='form-control-sm'
-                        )
-                    ], width=6, md=4, lg=3)
+                    html.Div([
+                        dbc.Row([
+                            dbc.Col(
+                                dbc.Checkbox(
+                                    id={'type': 'column-checkbox', 'table': table, 'column': col['name']},
+                                    label=f"{col['name']} ({col['type']})",
+                                    value=False,
+                                    className="mb-0"
+                                ),
+                                width=8,
+                                md=8,
+                                lg=8,
+                                className="pe-2"
+                            ),
+                            dbc.Col(
+                                dbc.InputGroup([
+                                    dbc.InputGroupText("Alias"),
+                                    dbc.Input(
+                                        id={'type': 'column-alias-input', 'table': table, 'column': col['name']},
+                                        placeholder='Optional',
+                                        type='text',
+                                        value='',
+                                        className='form-control-sm'
+                                    )
+                                ], className="mb-0"),
+                                width=4,
+                                md=4,
+                                lg=4
+                            )
+                        ], className="align-items-center mb-2 g-2")
+                    ], className="border-bottom py-1")
                 )
 
             table_card = dbc.Card([
@@ -718,7 +760,7 @@ def update_columns_selection(selected_tables, schema):
                     ], id={'type': 'select-all-table', 'table': table}, color="link", size="sm", className="ms-2")
                 ]),
                 dbc.CardBody([
-                    dbc.Row(column_checkboxes)
+                    html.Div(column_checkboxes)
                 ])
             ], className="mb-3")
 
@@ -759,16 +801,17 @@ def sync_column_order_store(selected_tables, checkbox_values, checkbox_ids, curr
 
     return ordered_columns
 
-# Render the column order control UI
+# Render the column order control UI with checkboxes
 @callback(
     Output('columns-order-container', 'children'),
     [Input('tables-dropdown', 'value'),
      Input({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'value'),
-     Input('custom-analysis-column-order', 'data')],
+     Input('custom-analysis-column-order', 'data'),
+     Input('custom-analysis-order-checkbox-state', 'data')],
     State({'type': 'column-checkbox', 'table': ALL, 'column': ALL}, 'id'),
     prevent_initial_call=True
 )
-def render_columns_order_controls(selected_tables, checkbox_values, column_order, checkbox_ids):
+def render_columns_order_controls(selected_tables, checkbox_values, column_order, checkbox_state, checkbox_ids):
     if not selected_tables or not checkbox_values or not checkbox_ids:
         return html.P("Select columns to enable ordering.", className="text-muted")
 
@@ -790,81 +833,121 @@ def render_columns_order_controls(selected_tables, checkbox_values, column_order
         if item not in ordered_columns:
             ordered_columns.append(item)
 
-    order_rows = []
+    # Load stored checkbox state
+    order_checkbox_state = checkbox_state or {}
+
+    order_control = dbc.Row([
+        dbc.Col(
+            dbc.Button([html.I(className='fas fa-arrow-up me-2'), 'Move Up'],
+                       id='move-column-up', color='secondary', size='sm', className='me-2'),
+            width='auto'
+        ),
+        dbc.Col(
+            dbc.Button([html.I(className='fas fa-arrow-down me-2'), 'Move Down'],
+                       id='move-column-down', color='secondary', size='sm'),
+            width='auto'
+        ),
+        dbc.Col(html.Div('Check a column and use the buttons to reorder it.', className='text-muted'), width=True)
+    ], className='align-items-center mb-3')
+
+    order_items = []
     for idx, col in enumerate(ordered_columns):
-        order_rows.append(
+        col_key = f"{col['table']}.{col['column']}"
+        col_key_str = f"{col['table']}.{col['column']}"
+        is_checked = order_checkbox_state.get(col_key_str, False)
+        order_items.append(
             dbc.Row([
-                dbc.Col(html.Div(f"{idx + 1}. {col['table']}.{col['column']}", className="fw-semibold"), width=6),
                 dbc.Col(
-                    dbc.Button(
-                        [html.I(className="fas fa-arrow-up me-1"), "Up"],
-                        id={'type': 'move-column', 'table': col['table'], 'column': col['column'], 'direction': 'up'},
-                        color='secondary',
-                        size='sm',
-                        className='me-1'
+                    dbc.Checkbox(
+                        id={'type': 'column-order-checkbox', 'table': col['table'], 'column': col['column']},
+                        value=is_checked,
+                        className="mb-0"
                     ),
-                    width=3
+                    width=1
                 ),
                 dbc.Col(
-                    dbc.Button(
-                        [html.I(className="fas fa-arrow-down me-1"), "Down"],
-                        id={'type': 'move-column', 'table': col['table'], 'column': col['column'], 'direction': 'down'},
-                        color='secondary',
-                        size='sm'
-                    ),
-                    width=3
+                    html.Div(f"{idx + 1}. {col_key}", className='fw-semibold'),
+                    width=11
                 )
-            ], className='mb-2 align-items-center')
+            ], className='align-items-center border rounded p-2 mb-2')
         )
 
-    return order_rows
+    return [
+        order_control,
+        html.Div(order_items, id='column-order-list', className='mb-3')
+    ]
 
-# Reorder selected columns using move buttons
+# Save column-order checkbox state to store
 @callback(
-    Output('custom-analysis-column-order', 'data'),
-    Input({'type': 'move-column', 'table': ALL, 'column': ALL, 'direction': ALL}, 'n_clicks'),
-    State('custom-analysis-column-order', 'data'),
+    Output('custom-analysis-order-checkbox-state', 'data'),
+    Input({'type': 'column-order-checkbox', 'table': ALL, 'column': ALL}, 'value'),
+    State({'type': 'column-order-checkbox', 'table': ALL, 'column': ALL}, 'id'),
     prevent_initial_call=True
 )
-def reorder_columns(move_clicks, column_order):
-    if not column_order:
+def save_order_checkbox_state(checkbox_values, checkbox_ids):
+    if not checkbox_values or not checkbox_ids:
+        return {}
+    
+    state = {}
+    for is_checked, col_id in zip(checkbox_values, checkbox_ids):
+        col_key = f"{col_id['table']}.{col_id['column']}"
+        state[col_key] = is_checked
+    
+    return state
+
+# Move selected column up or down based on checked checkbox
+@callback(
+    Output('custom-analysis-column-order', 'data'),
+    [Input('move-column-up', 'n_clicks'),
+     Input('move-column-down', 'n_clicks')],
+    [State({'type': 'column-order-checkbox', 'table': ALL, 'column': ALL}, 'value'),
+     State({'type': 'column-order-checkbox', 'table': ALL, 'column': ALL}, 'id'),
+     State('custom-analysis-column-order', 'data')],
+    prevent_initial_call=True
+)
+def move_selected_column(up_clicks, down_clicks, checkbox_values, checkbox_ids, column_order):
+    if not checkbox_values or not checkbox_ids or not column_order:
         return dash.no_update
 
     triggered = ctx.triggered_id
-    if not triggered or not isinstance(triggered, dict):
+    if not triggered:
         return dash.no_update
 
-    table = triggered.get('table')
-    column = triggered.get('column')
-    direction = triggered.get('direction')
+    # Find which checkbox is selected
+    selected_col = None
+    for is_checked, col_id in zip(checkbox_values, checkbox_ids):
+        if is_checked:
+            selected_col = {'table': col_id['table'], 'column': col_id['column']}
+            break
 
-    target = {'table': table, 'column': column}
-    if target not in column_order:
+    if not selected_col or selected_col not in column_order:
         return dash.no_update
 
-    ordered_columns = list(column_order)
-    index = ordered_columns.index(target)
+    direction = 'up' if triggered == 'move-column-up' else 'down'
+    reordered = list(column_order)
+    index = reordered.index(selected_col)
 
     if direction == 'up' and index > 0:
-        ordered_columns[index - 1], ordered_columns[index] = ordered_columns[index], ordered_columns[index - 1]
-    elif direction == 'down' and index < len(ordered_columns) - 1:
-        ordered_columns[index + 1], ordered_columns[index] = ordered_columns[index], ordered_columns[index + 1]
+        reordered[index - 1], reordered[index] = reordered[index], reordered[index - 1]
+    elif direction == 'down' and index < len(reordered) - 1:
+        reordered[index + 1], reordered[index] = reordered[index], reordered[index + 1]
     else:
         return dash.no_update
 
-    return ordered_columns
+    return reordered
 
 # Add join functionality
 @callback(
     [Output('joins-container', 'children'),
      Output('custom-analysis-query-data', 'data', allow_duplicate=True)],
     [Input('add-join-btn', 'n_clicks'),
+     Input({'type': 'remove-join-btn', 'index': ALL}, 'n_clicks'),
      Input('tables-dropdown', 'value'),
      Input('custom-analysis-query-data', 'data')],
     State('custom-analysis-schema', 'data'),
     prevent_initial_call=True
 )
-def manage_joins(add_clicks, selected_tables, query_data, schema):
+def manage_joins(add_clicks, remove_clicks, selected_tables, query_data, schema):
     if not query_data:
         query_data = {}
 
@@ -883,6 +966,10 @@ def manage_joins(add_clicks, selected_tables, query_data, schema):
             'right_column': ''
         }
         joins.append(new_join)
+    elif isinstance(ctx_triggered, dict) and ctx_triggered.get('type') == 'remove-join-btn':
+        idx = ctx_triggered.get('index')
+        if isinstance(idx, int) and 0 <= idx < len(joins):
+            joins.pop(idx)
 
     # Create join components
     join_components = []
@@ -964,7 +1051,7 @@ def manage_joins(add_clicks, selected_tables, query_data, schema):
             dbc.Col([
                 dbc.Button([
                     html.I(className="fas fa-trash")
-                ], id=f"remove-join-{i}", color="danger", size="sm", className="mb-2")
+                ], id={'type': 'remove-join-btn', 'index': i}, color="danger", size="sm", className="mb-2")
             ], width=1)
         ], className="mb-3 align-items-end")
 
@@ -978,12 +1065,13 @@ def manage_joins(add_clicks, selected_tables, query_data, schema):
     [Output('conditions-container', 'children'),
      Output('custom-analysis-query-data', 'data', allow_duplicate=True)],
     [Input('add-condition-btn', 'n_clicks'),
+     Input({'type': 'remove-condition-btn', 'index': ALL}, 'n_clicks'),
      Input('tables-dropdown', 'value'),
      Input('custom-analysis-query-data', 'data')],
     State('custom-analysis-schema', 'data'),
     prevent_initial_call=True
 )
-def manage_conditions(add_clicks, selected_tables, query_data, schema):
+def manage_conditions(add_clicks, remove_clicks, selected_tables, query_data, schema):
     if not query_data:
         query_data = {}
 
@@ -1001,6 +1089,10 @@ def manage_conditions(add_clicks, selected_tables, query_data, schema):
             'value': ''
         }
         conditions.append(new_condition)
+    elif isinstance(ctx_triggered, dict) and ctx.triggered_id.startswith('remove-condition-'):
+        idx = int(ctx.triggered_id.split('-')[-1])
+        if 0 <= idx < len(conditions):
+            conditions.pop(idx)
 
     # Create condition components
     condition_components = []
@@ -1066,7 +1158,7 @@ def manage_conditions(add_clicks, selected_tables, query_data, schema):
             dbc.Col([
                 dbc.Button([
                     html.I(className="fas fa-trash")
-                ], id=f"remove-condition-{i}", color="danger", size="sm", className="mb-2")
+                ], id={'type': 'remove-condition-btn', 'index': i}, color="danger", size="sm", className="mb-2")
             ], width=1)
         ], className="mb-3 align-items-end")
 
@@ -1204,8 +1296,8 @@ def manage_groupby(add_clicks, selected_tables, query_data, schema):
             'table': selected_tables[0],
             'column': ''
         })
-    elif isinstance(ctx_triggered, str) and ctx_triggered.startswith('remove-groupby-'):
-        idx = int(ctx_triggered.split('-')[-1])
+    elif isinstance(ctx_triggered, str) and ctx.triggered_id.startswith('remove-groupby-'):
+        idx = int(ctx.triggered_id.split('-')[-1])
         if 0 <= idx < len(group_by):
             group_by.pop(idx)
 
@@ -1273,8 +1365,8 @@ def manage_orderby(add_clicks, selected_tables, query_data, schema):
             'column': '',
             'direction': 'ASC'
         })
-    elif isinstance(ctx_triggered, str) and ctx_triggered.startswith('remove-orderby-'):
-        idx = int(ctx_triggered.split('-')[-1])
+    elif isinstance(ctx_triggered, str) and ctx.triggered_id.startswith('remove-orderby-'):
+        idx = int(ctx.triggered_id.split('-')[-1])
         if 0 <= idx < len(order_by):
             order_by.pop(idx)
 
@@ -1472,17 +1564,21 @@ def execute_query(n_clicks, selected_tables, schema, column_values, column_ids, 
 
 # Handle select all for tables
 @callback(
-    [Output({'type': 'column-checkbox', 'table': MATCH, 'column': ALL}, 'value')],
+    Output({'type': 'column-checkbox', 'table': MATCH, 'column': ALL}, 'value'),
     Input({'type': 'select-all-table', 'table': MATCH}, 'n_clicks'),
-    State({'type': 'column-checkbox', 'table': MATCH, 'column': ALL}, 'id'),
+    [State({'type': 'column-checkbox', 'table': MATCH, 'column': ALL}, 'id'),
+     State({'type': 'column-checkbox', 'table': MATCH, 'column': ALL}, 'value')],
     prevent_initial_call=True
 )
-def select_all_columns_table(n_clicks, column_ids):
+def select_all_columns_table(n_clicks, column_ids, column_values):
     if not n_clicks:
         return dash.no_update
 
-    # Return True for all checkboxes in this table
-    return [True] * len(column_ids)
+    # Toggle: if all are selected, unselect all; otherwise select all
+    if column_values and all(column_values):
+        return [False] * len(column_ids)
+    else:
+        return [True] * len(column_ids)
 
 # Function to build query data from UI state
 def build_query_data_from_ui(tables, schema, column_values=None, column_ids=None, alias_values=None, column_order=None):
@@ -1561,7 +1657,9 @@ def download_csv(n_clicks, results_data):
 
 # Download PDF
 @callback(
-    Output('pdf-download', 'data'),
+    [Output('pdf-download', 'data'),
+     Output('pdf-loading-modal', 'is_open'),
+     Output('pdf-generation-status', 'data')],
     Input('download-pdf-btn', 'n_clicks'),
     [State('custom-analysis-results', 'data'),
      State('custom-analysis-query-data', 'data'),
@@ -1570,20 +1668,90 @@ def download_csv(n_clicks, results_data):
 )
 def download_pdf(n_clicks, results_data, query_data, report_title):
     if not n_clicks or not results_data:
-        return dash.no_update
+        return dash.no_update, False, {'status': 'idle'}
 
-    df = pd.DataFrame(results_data)
-    engine = get_user_db_engine()
-    if query_data is None:
-        query_data = {}
-    query_data['title'] = report_title if report_title else 'Custom Analysis Report'
+    try:
+        df = pd.DataFrame(results_data)
+        engine = get_user_db_engine()
+        if query_data is None:
+            query_data = {}
+        query_data['title'] = report_title if report_title else 'Custom Analysis Report'
 
-    pdf_content = generate_pdf_download(df, query_data, engine=engine)
+        # Generate PDF
+        pdf_content = generate_pdf_download(df, query_data, engine=engine)
 
-    if pdf_content:
-        pdf_base64 = base64.b64encode(pdf_content).decode('utf-8')
-        return dict(content=pdf_base64, filename="custom_analysis.pdf", base64=True, type="application/pdf")
-    return dash.no_update
+        if pdf_content:
+            pdf_base64 = base64.b64encode(pdf_content).decode('utf-8')
+            download_data = dict(content=pdf_base64, filename="custom_analysis.pdf", base64=True, type="application/pdf")
+            return download_data, False, {'status': 'success', 'message': 'PDF generated successfully!'}
+        else:
+            return dash.no_update, False, {'status': 'error', 'message': 'Failed to generate PDF'}
+    except Exception as e:
+        return dash.no_update, False, {'status': 'error', 'message': f'Error: {str(e)}'}
+
+# Show loading modal when PDF download button is clicked
+@callback(
+    Output('pdf-loading-modal', 'is_open', allow_duplicate=True),
+    Input('download-pdf-btn', 'n_clicks'),
+    State('pdf-loading-modal', 'is_open'),
+    prevent_initial_call=True
+)
+def show_pdf_loading_modal(n_clicks, is_open):
+    if not n_clicks:
+        return False
+    return True
+
+# Display toast notification based on PDF generation status
+@callback(
+    Output('pdf-toast-container', 'children'),
+    Input('pdf-generation-status', 'data'),
+    prevent_initial_call=True
+)
+def show_pdf_notification(status_data):
+    if not status_data or status_data.get('status') == 'idle':
+        return []
+
+    status = status_data.get('status', 'idle')
+    message = status_data.get('message', 'PDF generated')
+
+    if status == 'success':
+        toast = dbc.Toast(
+            [
+                dbc.Row([
+                    dbc.Col([
+                        html.I(className="fas fa-check-circle me-2 text-success", style={'fontSize': '20px'}),
+                        html.Span(message, style={'fontSize': '14px', 'verticalAlign': 'middle'})
+                    ])
+                ])
+            ],
+            id='pdf-success-toast',
+            header='Success',
+            is_open=True,
+            dismissable=True,
+            className='bg-light border-success',
+            style={'minWidth': '300px', 'boxShadow': '0 4px 6px rgba(0, 0, 0, 0.1)'}
+        )
+    elif status == 'error':
+        toast = dbc.Toast(
+            [
+                dbc.Row([
+                    dbc.Col([
+                        html.I(className="fas fa-exclamation-circle me-2 text-danger", style={'fontSize': '20px'}),
+                        html.Span(message, style={'fontSize': '14px', 'verticalAlign': 'middle'})
+                    ])
+                ])
+            ],
+            id='pdf-error-toast',
+            header='Error',
+            is_open=True,
+            dismissable=True,
+            className='bg-light border-danger',
+            style={'minWidth': '300px', 'boxShadow': '0 4px 6px rgba(0, 0, 0, 0.1)'}
+        )
+    else:
+        return []
+
+    return [toast]
 
 # Reset query
 @callback(

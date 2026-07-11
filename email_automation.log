@@ -1,0 +1,7 @@
+2026-07-03 12:48:46,390 - matplotlib - DEBUG - matplotlib data path: c:\Users\Stm.lab comp\OneDrive\Desktop\AIEBAS DASHBOARD\aibesdashenv\Lib\site-packages\matplotlib\mpl-data
+2026-07-03 12:48:46,412 - matplotlib - DEBUG - CONFIGDIR=C:\Users\Stm.lab comp\.matplotlib
+2026-07-03 12:48:46,419 - matplotlib - DEBUG - interactive is False
+2026-07-03 12:48:46,420 - matplotlib - DEBUG - platform is win32
+2026-07-03 12:48:46,574 - matplotlib - DEBUG - CACHEDIR=C:\Users\Stm.lab comp\.matplotlib
+2026-07-03 12:48:46,589 - matplotlib.font_manager - DEBUG - Using fontManager instance from C:\Users\Stm.lab comp\.matplotlib\fontlist-v390.json
+2026-07-03 12:48:47,721 - matplotlib.pyplot - DEBUG - Loaded backend Agg version v2.2.

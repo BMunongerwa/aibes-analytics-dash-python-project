@@ -288,6 +288,12 @@ layout = html.Div([
         dbc.Row([
             dbc.Col([
                 dbc.Card([
+                    dbc.CardHeader([
+                        html.Div([
+                            html.Span([html.I(className="fas fa-chart-line me-2"), "Project Sales"], className="fw-bold"),
+                            dbc.Button(html.I(className="fas fa-lightbulb"), id="project-sales-insights-btn", color="secondary", outline=True, size="sm", className="btn-sm ms-auto", title="Show insights")
+                        ], className="d-flex align-items-center w-100")
+                    ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
                     dbc.CardBody([
                         dcc.Graph(id="project-sales-chart", style={"height": "340px"})
                     ])
@@ -295,6 +301,12 @@ layout = html.Div([
             ], width=12, md=6, lg=6, className="mb-4"),
             dbc.Col([
                 dbc.Card([
+                    dbc.CardHeader([
+                        html.Div([
+                            html.Span([html.I(className="fas fa-user-tie me-2"), "Agent Sales"], className="fw-bold"),
+                            dbc.Button(html.I(className="fas fa-lightbulb"), id="agent-sales-insights-btn", color="secondary", outline=True, size="sm", className="btn-sm ms-auto", title="Show insights")
+                        ], className="d-flex align-items-center w-100")
+                    ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
                     dbc.CardBody([
                         dcc.Graph(id="agent-sales-chart", style={"height": "360px"})
                     ])
@@ -369,8 +381,36 @@ layout = html.Div([
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
             ], width=12, md=6, lg=6, className="mb-4")
         ])
-    ], className="mt-4", fluid=True, style={"paddingTop": "20px"}),
-    
+    ], id="main-content", className="mt-4", fluid=True, style={"paddingTop": "20px"}),
+
+    # Right-side insights panel for sales analysis graphs
+    html.Div(
+        html.Div([
+            html.Div([
+                html.H5(id="sales-insights-panel-title", className="mb-0", style={"fontSize": "1rem", "marginBottom": "0"}),
+                dbc.Button(html.I(className="fas fa-times"), id="sales-insights-panel-close-btn", color="secondary", size="sm")
+            ], className="d-flex justify-content-between align-items-center mb-3"),
+            html.Div(id="sales-insights-panel-body", style={"fontSize": "0.9rem", "lineHeight": "1.4"}),
+        ], style={"fontSize": "0.9rem"}),
+        id="sales-insights-panel",
+        style={
+            "display": "none",
+            "position": "fixed",
+            "top": "72px",
+            "right": "0",
+            "width": "25vw",
+            "maxWidth": "360px",
+            "minWidth": "280px",
+            "height": "calc(100vh - 72px)",
+            "backgroundColor": "#ffffff",
+            "borderLeft": "1px solid #dee2e6",
+            "boxShadow": "-4px 0 14px rgba(0,0,0,0.08)",
+            "zIndex": "1050",
+            "overflowY": "auto",
+            "padding": "0.9rem"
+        }
+    ),
+
     # Modals for detailed analysis
     dbc.Modal([
         dbc.ModalHeader(dbc.ModalTitle("Total Sales Analysis")),
@@ -428,6 +468,15 @@ layout = html.Div([
             dbc.Button("Close", id="close-targets-achieved-modal", className="ml-auto")
         ),
     ], id="targets-achieved-modal", size="lg"),
+
+    # Collections detailed modal (opened when a collections bar is clicked)
+    dbc.Modal([
+        dbc.ModalHeader(dbc.ModalTitle("Collections Breakdown")),
+        dbc.ModalBody(id="collections-modal-body"),
+        dbc.ModalFooter(
+            dbc.Button("Close", id="close-collections-modal", className="ml-auto")
+        ),
+    ], id="collections-modal", size="lg"),
     
     # Download component for PDF generation
     dcc.Download(id="sales-analysis-download-pdf"),
@@ -486,14 +535,7 @@ def toggle_top_agent_modal(n1, n2, is_open):
     [State("project-sales-modal", "is_open")],
 )
 def toggle_project_sales_modal(clickData, n2, is_open):
-    ctx = dash.callback_context
-    if ctx.triggered:
-        trigger_id = ctx.triggered[0]['prop_id'].split('.')[0]
-        if trigger_id == "project-sales-chart" and clickData:
-            return True
-        elif trigger_id == "close-project-sales-modal":
-            return False
-    return is_open
+    return False
 
 @callback(
     Output("agent-sales-modal", "is_open"),
@@ -502,14 +544,7 @@ def toggle_project_sales_modal(clickData, n2, is_open):
     [State("agent-sales-modal", "is_open")],
 )
 def toggle_agent_sales_modal(clickData, n2, is_open):
-    ctx = dash.callback_context
-    if ctx.triggered:
-        trigger_id = ctx.triggered[0]['prop_id'].split('.')[0]
-        if trigger_id == "agent-sales-chart" and clickData:
-            return True
-        elif trigger_id == "close-agent-sales-modal":
-            return False
-    return is_open
+    return False
 
 @callback(
     Output("targets-achieved-modal", "is_open"),
@@ -518,14 +553,605 @@ def toggle_agent_sales_modal(clickData, n2, is_open):
     [State("targets-achieved-modal", "is_open")],
 )
 def toggle_targets_achieved_modal(clickData, n2, is_open):
-    ctx = dash.callback_context
-    if ctx.triggered:
-        trigger_id = ctx.triggered[0]['prop_id'].split('.')[0]
-        if trigger_id == "targets-vs-achieved-chart" and clickData:
-            return True
-        elif trigger_id == "close-targets-achieved-modal":
-            return False
-    return is_open
+    return False
+
+
+# Open collections modal when a bar in the collections chart is clicked
+@callback(
+    Output("collections-modal", "is_open"),
+    [Input("collections-chart", "clickData"),
+     Input("close-collections-modal", "n_clicks")],
+    [State("collections-modal", "is_open")]
+)
+def toggle_collections_modal(clickData, n2, is_open):
+    return False
+
+
+@callback(
+    Output("sales-insights-panel", "style", allow_duplicate = True),
+    Output("sales-insights-panel-title", "children", allow_duplicate = True),
+    Output("main-content", "style", allow_duplicate=True),
+    [
+        Input("project-sales-chart", "clickData"),
+        Input("agent-sales-chart", "clickData"),
+        Input("targets-vs-achieved-chart", "clickData"),
+        Input("collections-chart", "clickData"),
+        Input("project-phases-chart", "clickData"),
+        Input("payment-distribution-chart", "clickData"),
+        Input("project-sales-insights-btn", "n_clicks"),
+        Input("agent-sales-insights-btn", "n_clicks"),
+        Input("sales-insights-panel-close-btn", "n_clicks"),
+    ],
+    [State("sales-insights-panel", "style")],
+    prevent_initial_call=True
+)
+def toggle_sales_insights_panel(
+    project_sales_click,
+    agent_sales_click,
+    targets_click,
+    collections_click,
+    project_phases_click,
+    payment_distribution_click,
+    project_insights_clicks,
+    agent_insights_clicks,
+    close_clicks,
+    panel_style,
+):
+    if panel_style is None:
+        panel_style = {
+            "display": "none",
+            "position": "fixed",
+            "top": "72px",
+            "right": "0",
+            "width": "25vw",
+            "maxWidth": "360px",
+            "minWidth": "280px",
+            "height": "calc(100vh - 72px)",
+            "backgroundColor": "#ffffff",
+            "borderLeft": "1px solid #dee2e6",
+            "boxShadow": "-4px 0 14px rgba(0,0,0,0.08)",
+            "zIndex": "1050",
+            "overflowY": "auto",
+            "padding": "0.9rem"
+        }
+
+    triggered_id = ctx.triggered_id
+    if triggered_id == "sales-insights-panel-close-btn":
+        panel_style["display"] = "none"
+        return panel_style, dash.no_update, {"position": "relative", "marginRight": "0", "transition": "margin-right 0.3s"}
+
+    # Only open the panel when a meaningful click or button event occurs.
+    # Check for clickData presence for chart clicks to avoid opening on initial render.
+    if triggered_id == "project-sales-chart" or triggered_id == "project-sales-insights-btn":
+        panel_style["display"] = "block"
+        return panel_style, "Project Sales Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+    if triggered_id == "agent-sales-chart" or triggered_id == "agent-sales-insights-btn":
+        panel_style["display"] = "block"
+        return panel_style, "Agent Sales Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+    if triggered_id == "targets-vs-achieved-chart":
+        # ensure clickData exists
+        if targets_click:
+            panel_style["display"] = "block"
+            return panel_style, "Targets vs Achieved Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+        return panel_style, dash.no_update, {"position": "relative"}
+    if triggered_id == "collections-chart":
+        if collections_click:
+            panel_style["display"] = "block"
+            return panel_style, "Collections Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+        return panel_style, dash.no_update, {"position": "relative"}
+    if triggered_id == "project-phases-chart":
+        if project_phases_click:
+            panel_style["display"] = "block"
+            return panel_style, "Project Phases Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+        return panel_style, dash.no_update, {"position": "relative"}
+    if triggered_id == "payment-distribution-chart":
+        if payment_distribution_click:
+            panel_style["display"] = "block"
+            return panel_style, "Payment Distribution Insights", {"position": "relative", "marginRight": "25vw", "transition": "margin-right 0.3s"}
+        return panel_style, dash.no_update, {"position": "relative"}
+
+    return panel_style, dash.no_update, {"position": "relative"}
+
+
+@callback(
+    Output("sales-insights-panel-body", "children", allow_duplicate=True),
+    [Input("project-sales-insights-btn", "n_clicks"),
+     Input("agent-sales-insights-btn", "n_clicks")],
+    [State("sales-year-dropdown", "value"),
+     State("sales-month-dropdown", "value"),
+     State("sales-week-dropdown", "value")],
+    prevent_initial_call=True
+)
+def update_sales_insights_button_body(project_insights_clicks, agent_insights_clicks, selected_year, selected_month, selected_week):
+    triggered_id = ctx.triggered_id
+    if triggered_id == "project-sales-insights-btn":
+        return html.Div(
+            "Click a project bar to drill into project sales insights, or adjust the filters to change the analysis period.",
+            className="text-muted"
+        )
+    if triggered_id == "agent-sales-insights-btn":
+        return html.Div(
+            "Click an agent bar to see agent-specific sales insights, or adjust the filters to change the analysis period.",
+            className="text-muted"
+        )
+    return ""
+
+
+
+@callback(
+    Output("sales-insights-panel-body", "children", allow_duplicate=True),
+    [Input("project-phases-chart", "clickData"),
+     Input("payment-distribution-chart", "clickData")],
+    [State("sales-year-dropdown", "value"),
+     State("sales-month-dropdown", "value"),
+     State("sales-week-dropdown", "value"),
+     State("sales-project-dropdown", "value"),
+     State("sales-phase-grouping-dropdown", "value")],
+    prevent_initial_call=True
+)
+def update_phases_and_payments_insights(phases_click, payments_click, selected_year, selected_month, selected_week, project_id, phase_grouping):
+    # If a phase bar was clicked
+    clickData = phases_click if phases_click else payments_click
+    if not clickData:
+        return ""
+
+    triggered = ctx.triggered_id
+    engine = get_user_db_engine()
+    if not engine:
+        return html.Div("Database connection error", className="text-danger p-3")
+
+    try:
+        # Build date condition similar to other callbacks
+        if selected_week and selected_month != 0:
+            days_in_month = calendar.monthrange(selected_year, selected_month)[1]
+            days_per_week = max(1, days_in_month // 4)
+            start_day = (selected_week - 1) * days_per_week + 1
+            end_day = min(selected_week * days_per_week, days_in_month)
+            date_condition = f"DAY(ca.registration_date) BETWEEN {start_day} AND {end_day} AND MONTH(ca.registration_date) = {selected_month} AND YEAR(ca.registration_date) = {selected_year}"
+        elif selected_month != 0:
+            date_condition = f"YEAR(ca.registration_date) = {selected_year} AND MONTH(ca.registration_date) = {selected_month}"
+        else:
+            date_condition = f"YEAR(ca.registration_date) = {selected_year}"
+
+        if triggered == "project-phases-chart":
+            # require a specific project selection
+            if not project_id or project_id == 'all':
+                return html.Div("Select a specific project to view phase insights.", className='text-muted p-3')
+
+            try:
+                clicked_label = str(phases_click['points'][0]['x']).strip()
+            except Exception:
+                clicked_label = None
+
+            if not clicked_label:
+                return html.Div("No phase selected.", className='text-muted p-3')
+
+            # escape single quotes
+            esc_label = clicked_label.replace("'", "''")
+
+            if phase_grouping == 'general_plan':
+                phase_join = "LEFT JOIN general_plans gp ON ca.general_plan_id = gp.id"
+                phase_where = f"gp.name = '{esc_label}'"
+                phase_display = 'General Plan'
+            else:
+                phase_join = "LEFT JOIN class_categories cc ON ca.class_category_id = cc.id"
+                phase_where = f"cc.name = '{esc_label}'"
+                phase_display = 'Class Category'
+
+            # current period totals
+            q = f"""
+            SELECT COUNT(*) AS stands_sold, COALESCE(SUM(ca.stand_value),0) AS total_sales, COALESCE(SUM(ca.deposit_amount),0) AS total_deposits
+            FROM customer_accounts ca
+            {phase_join}
+            WHERE {date_condition} AND ca.deleted = 0 AND ca.sale_type_id != 3 AND ca.project_id = {project_id} AND {phase_where}
+            """
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, q)
+            stands = int(df.iloc[0]['stands_sold']) if not df.empty else 0
+            sales = float(df.iloc[0]['total_sales']) if not df.empty else 0.0
+            deposits = float(df.iloc[0]['total_deposits']) if not df.empty else 0.0
+
+            # top agents in this phase
+            q_agents = f"""
+            SELECT ca.agent_name, COUNT(*) AS stands, COALESCE(SUM(ca.stand_value),0) AS total_sales
+            FROM customer_accounts ca
+            {phase_join}
+            WHERE {date_condition} AND ca.deleted = 0 AND ca.sale_type_id != 3 AND ca.project_id = {project_id} AND {phase_where}
+            GROUP BY ca.agent_name
+            ORDER BY total_sales DESC
+            LIMIT 3
+            """
+            agents_df = cache_utils.cached_read_sql(session.get('user_id'), engine, q_agents)
+
+            agent_list = []
+            if not agents_df.empty:
+                for _, r in agents_df.iterrows():
+                    name = r['agent_name'] if r['agent_name'] else 'Unknown'
+                    agent_list.append(html.Li(f"{name} — {int(r['stands']):,} stands, ${float(r['total_sales']):,.2f}"))
+
+            body = [
+                html.H5(f"{phase_display} — {clicked_label}", className='mb-2'),
+                html.P(f"Period: {get_period_label(selected_year, selected_month, selected_week)}", className='text-muted'),
+                html.P(f"Stands Sold: {stands:,}"),
+                html.P(f"Total Sales: ${sales:,.2f}"),
+                html.P(f"Total Deposits: ${deposits:,.2f}"),
+                html.H6("Top Agents"),
+                html.Ul(agent_list) if agent_list else html.P("No agent data available", className='text-muted')
+            ]
+
+            return html.Div(body)
+
+        elif triggered == "payment-distribution-chart":
+            try:
+                clicked_label = str(payments_click['points'][0]['x']).strip()
+            except Exception:
+                clicked_label = None
+
+            # compute totals similar to renderer
+            project_filter = ""
+            if project_id and project_id != 'all':
+                project_filter = f"AND ca.project_id = {project_id}"
+
+            # date-based queries for deposits and installments
+            if selected_week and selected_month != 0:
+                days_in_month = calendar.monthrange(selected_year, selected_month)[1]
+                days_per_week = max(1, days_in_month // 4)
+                start_day = (selected_week - 1) * days_per_week + 1
+                end_day = min(selected_week * days_per_week, days_in_month)
+                deposit_q = f"SELECT COALESCE(SUM(deposit_amount),0) AS total FROM customer_accounts ca WHERE DAY(ca.registration_date) BETWEEN {start_day} AND {end_day} AND MONTH(ca.registration_date) = {selected_month} AND YEAR(ca.registration_date) = {selected_year} AND ca.deleted = 0 {project_filter}"
+                installment_q = f"SELECT COALESCE(SUM(cai.amount),0) AS total FROM customer_account_invoices cai INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id WHERE DAY(cai.transaction_date) BETWEEN {start_day} AND {end_day} AND MONTH(cai.transaction_date) = {selected_month} AND YEAR(cai.transaction_date) = {selected_year} AND cai.description = 'Instalment' AND cai.deleted = 0 {project_filter}"
+            elif selected_month != 0:
+                deposit_q = f"SELECT COALESCE(SUM(deposit_amount),0) AS total FROM customer_accounts ca WHERE YEAR(ca.registration_date) = {selected_year} AND MONTH(ca.registration_date) = {selected_month} AND ca.deleted = 0 {project_filter}"
+                installment_q = f"SELECT COALESCE(SUM(cai.amount),0) AS total FROM customer_account_invoices cai INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id WHERE YEAR(cai.transaction_date) = {selected_year} AND MONTH(cai.transaction_date) = {selected_month} AND cai.description = 'Instalment' AND cai.deleted = 0 {project_filter}"
+            else:
+                deposit_q = f"SELECT COALESCE(SUM(deposit_amount),0) AS total FROM customer_accounts ca WHERE YEAR(ca.registration_date) = {selected_year} AND ca.deleted = 0 {project_filter}"
+                installment_q = f"SELECT COALESCE(SUM(cai.amount),0) AS total FROM customer_account_invoices cai INNER JOIN customer_accounts ca ON cai.customer_account_id = ca.id WHERE YEAR(cai.transaction_date) = {selected_year} AND cai.description = 'Instalment' AND cai.deleted = 0 {project_filter}"
+
+            ddf = cache_utils.cached_read_sql(session.get('user_id'), engine, deposit_q)
+            idf = cache_utils.cached_read_sql(session.get('user_id'), engine, installment_q)
+            total_deposit = float(ddf.iloc[0]['total']) if not ddf.empty else 0.0
+            total_installment = float(idf.iloc[0]['total']) if not idf.empty else 0.0
+            total = total_deposit + total_installment
+
+            def pct(x):
+                return f"{(x/total*100):.1f}%" if total > 0 else "0.0%"
+
+            if clicked_label:
+                if clicked_label.lower().startswith('deposit'):
+                    value = total_deposit
+                    label = 'Deposits'
+                else:
+                    value = total_installment
+                    label = 'Installments'
+                body = [
+                    html.H5(f"Payment Distribution — {label}", className='mb-2'),
+                    html.P(f"Period: {get_period_label(selected_year, selected_month, selected_week)}", className='text-muted'),
+                    html.P(f"Total {label}: ${value:,.2f}"),
+                    html.P(f"Share of total payments: {pct(value)}"),
+                ]
+                # simple suggestion
+                if label == 'Deposits' and total_deposit < total_installment:
+                    body.append(html.P("Deposits are lower than installments — consider reviewing upfront payment incentives.", className='text-muted'))
+                if label == 'Installments' and total_installment < total_deposit:
+                    body.append(html.P("Installments are lower than deposits — confirm installment schedules and collections.", className='text-muted'))
+                return html.Div(body)
+
+            return html.Div([html.P("No payment category selected.", className='text-muted')])
+
+    except Exception as e:
+        return html.Div(f"Error generating insights: {str(e)}", className='text-danger p-2')
+    finally:
+        if engine:
+            engine.dispose()
+
+
+@callback(
+    Output("sales-insights-panel-body", "children", allow_duplicate=True),
+    [Input("collections-chart", "clickData")],
+    [State("sales-year-dropdown", "value"),
+     State("sales-month-dropdown", "value"),
+     State("sales-week-dropdown", "value"),
+     State("sales-project-dropdown", "value")],
+    prevent_initial_call=True
+)
+def update_collections_modal(clickData, selected_year, selected_month, selected_week, project_id):
+    if not clickData:
+        return ""
+
+    engine = get_user_db_engine()
+    if not engine:
+        return html.Div("Database connection error", className="text-danger p-3")
+
+    try:
+        project_filter = ""
+        if project_id and project_id != 'all':
+            project_filter = f"AND ca.project_id = {project_id}"
+
+        # Determine chart granularity from filters and the clicked bar label
+        clicked_x = None
+        try:
+            clicked_x = clickData['points'][0]['x']
+        except Exception:
+            clicked_x = None
+
+        # Determine period mode: day (weekly detail), week (monthly detail), month (yearly detail)
+        if selected_week and selected_month and selected_month != 0:
+            period_mode = 'day'
+        elif selected_month and selected_month != 0:
+            period_mode = 'week'
+        else:
+            period_mode = 'month'
+
+        # Helper to build SQL WHERE for a specific day range
+        def day_range_where(start_day, end_day, month, year):
+            return f"DAY(t.transaction_date) BETWEEN {start_day} AND {end_day} AND MONTH(t.transaction_date) = {month} AND YEAR(t.transaction_date) = {year}"
+
+        # Build specific WHERE conditions based on clicked bar
+        if period_mode == 'day' and clicked_x:
+            # clicked_x expected like 'Day 5'
+            try:
+                day_num = int(''.join([c for c in str(clicked_x) if c.isdigit()]))
+            except Exception:
+                day_num = None
+
+            if day_num:
+                current_cond = f"DAY(t.transaction_date) = {day_num} AND MONTH(t.transaction_date) = {selected_month} AND YEAR(t.transaction_date) = {selected_year}"
+                # previous day
+                if day_num > 1:
+                    prev_cond = f"DAY(t.transaction_date) = {day_num-1} AND MONTH(t.transaction_date) = {selected_month} AND YEAR(t.transaction_date) = {selected_year}"
+                else:
+                    # previous day falls in previous month
+                    prev_month = selected_month - 1 if selected_month > 1 else 12
+                    prev_year = selected_year if selected_month > 1 else selected_year - 1
+                    last_day_prev = calendar.monthrange(prev_year, prev_month)[1]
+                    prev_cond = f"DAY(t.transaction_date) = {last_day_prev} AND MONTH(t.transaction_date) = {prev_month} AND YEAR(t.transaction_date) = {prev_year}"
+                # previous year same day/month
+                prev_year_cond = f"DAY(t.transaction_date) = {day_num} AND MONTH(t.transaction_date) = {selected_month} AND YEAR(t.transaction_date) = {selected_year-1}"
+            else:
+                # Fallback to whole current selection
+                current_cond = f"YEAR(t.transaction_date) = {selected_year}"
+                prev_cond = f"YEAR(t.transaction_date) = {selected_year-1}"
+                prev_year_cond = f"YEAR(t.transaction_date) = {selected_year-1}"
+
+        elif period_mode == 'week' and clicked_x:
+            # clicked_x expected like 'Week 2'
+            try:
+                week_num = int(''.join([c for c in str(clicked_x) if c.isdigit()]))
+            except Exception:
+                week_num = None
+
+            days_in_month = calendar.monthrange(selected_year, selected_month)[1]
+            days_per_week = max(1, days_in_month // 4)
+
+            if week_num:
+                start_day = (week_num - 1) * days_per_week + 1
+                end_day = min(week_num * days_per_week, days_in_month)
+                current_cond = day_range_where(start_day, end_day, selected_month, selected_year)
+
+                # previous period (previous week or previous month's last week)
+                if week_num > 1:
+                    prev_week = week_num - 1
+                    p_start = (prev_week - 1) * days_per_week + 1
+                    p_end = min(prev_week * days_per_week, days_in_month)
+                    prev_cond = day_range_where(p_start, p_end, selected_month, selected_year)
+                else:
+                    # previous month
+                    p_month = selected_month - 1 if selected_month > 1 else 12
+                    p_year = selected_year if selected_month > 1 else selected_year - 1
+                    p_days_in_month = calendar.monthrange(p_year, p_month)[1]
+                    p_days_per_week = max(1, p_days_in_month // 4)
+                    p_start = (4 - 1) * p_days_per_week + 1
+                    p_end = p_days_in_month
+                    prev_cond = day_range_where(p_start, p_end, p_month, p_year)
+
+                # previous year same week number within same month
+                py_year = selected_year - 1
+                py_days_in_month = calendar.monthrange(py_year, selected_month)[1]
+                py_days_per_week = max(1, py_days_in_month // 4)
+                py_start = (week_num - 1) * py_days_per_week + 1
+                py_end = min(week_num * py_days_per_week, py_days_in_month)
+                prev_year_cond = day_range_where(py_start, py_end, selected_month, py_year)
+            else:
+                current_cond = f"YEAR(t.transaction_date) = {selected_year} AND MONTH(t.transaction_date) = {selected_month}"
+                prev_cond = f"YEAR(t.transaction_date) = {selected_year} AND MONTH(t.transaction_date) = {selected_month}"
+                prev_year_cond = f"YEAR(t.transaction_date) = {selected_year-1} AND MONTH(t.transaction_date) = {selected_month}"
+
+        else:
+            # period_mode == 'month' (yearly chart) - clicked_x expected like 'Jan'
+            month_map = {m[:3]: i+1 for i, m in enumerate(calendar.month_name) if m}
+            clicked_label = str(clicked_x).strip() if clicked_x else None
+            month_num = None
+            if clicked_label:
+                # try direct month name match (Jan, Feb, ... or January)
+                key = clicked_label[:3]
+                month_num = month_map.get(key.title())
+                if month_num is None:
+                    # try full month name
+                    for i, name in enumerate(calendar.month_name):
+                        if name and name.lower() == clicked_label.lower():
+                            month_num = i
+                            break
+
+            if month_num:
+                current_cond = f"MONTH(t.transaction_date) = {month_num} AND YEAR(t.transaction_date) = {selected_year}"
+                # previous month
+                if month_num > 1:
+                    prev_month = month_num - 1
+                    prev_year = selected_year
+                else:
+                    prev_month = 12
+                    prev_year = selected_year - 1
+                prev_cond = f"MONTH(t.transaction_date) = {prev_month} AND YEAR(t.transaction_date) = {prev_year}"
+                # previous year same month
+                prev_year_cond = f"MONTH(t.transaction_date) = {month_num} AND YEAR(t.transaction_date) = {selected_year-1}"
+            else:
+                current_cond = f"YEAR(t.transaction_date) = {selected_year}"
+                prev_cond = f"YEAR(t.transaction_date) = {selected_year-1}"
+                prev_year_cond = f"YEAR(t.transaction_date) = {selected_year-1}"
+
+        def q_by_payment(where_cond):
+            q = f"""
+            SELECT COALESCE(TRIM(pt.name), 'Unknown') AS payment_title, SUM(t.amount) AS amount
+            FROM transactions t
+            LEFT JOIN payment_titles pt ON t.payment_title_id = pt.id
+            INNER JOIN customer_accounts ca ON t.customer_account_id = ca.id
+            WHERE {where_cond} AND t.transaction_type_id = 3 AND t.suspense = 1 AND t.posted = 0 AND t.deleted = 0 {project_filter}
+            GROUP BY COALESCE(TRIM(pt.name), 'Unknown')
+            ORDER BY amount DESC
+            """
+            df = cache_utils.cached_read_sql(session.get('user_id'), engine, q)
+            if not df.empty and 'payment_title' in df.columns:
+                df['payment_title'] = df['payment_title'].astype(str).str.strip()
+            return df
+
+        cur_df = q_by_payment(current_cond)
+        prev_df = q_by_payment(prev_cond)
+        prev_year_df = q_by_payment(prev_year_cond)
+
+        merged = pd.DataFrame()
+        if not cur_df.empty:
+            merged = cur_df.rename(columns={'amount':'current_amount'})[['payment_title','current_amount']]
+        if not prev_df.empty:
+            tmp = prev_df.rename(columns={'amount':'prev_amount'})[['payment_title','prev_amount']]
+            if 'payment_title' in tmp.columns:
+                tmp['payment_title'] = tmp['payment_title'].astype(str).str.strip()
+            merged = pd.merge(merged, tmp, on='payment_title', how='outer') if not merged.empty else tmp
+        if not prev_year_df.empty:
+            tmp2 = prev_year_df.rename(columns={'amount':'prev_year_amount'})[['payment_title','prev_year_amount']]
+            if 'payment_title' in tmp2.columns:
+                tmp2['payment_title'] = tmp2['payment_title'].astype(str).str.strip()
+            merged = pd.merge(merged, tmp2, on='payment_title', how='outer') if not merged.empty else tmp2
+
+        if merged.empty:
+            return html.Div("No collections data for selected period", className='p-3 text-muted')
+
+        merged = merged.fillna(0)
+        # Ensure all expected amount columns exist to avoid KeyError when sorting/indexing
+        for col in ['current_amount', 'prev_amount', 'prev_year_amount']:
+            if col not in merged.columns:
+                merged[col] = 0.0
+        for c in ['current_amount','prev_amount','prev_year_amount']:
+            # convert to float and round where present
+            if c in merged.columns:
+                merged[c] = merged[c].astype(float).round(2)
+
+        # Totals
+        total_current = float(merged['current_amount'].sum()) if 'current_amount' in merged.columns else 0.0
+        total_prev = float(merged['prev_amount'].sum()) if 'prev_amount' in merged.columns else 0.0
+        total_prev_year = float(merged['prev_year_amount'].sum()) if 'prev_year_amount' in merged.columns else 0.0
+
+        # Determine project name for title
+        project_name = 'All Projects'
+        if project_id and project_id != 'all':
+            try:
+                proj_q = f"SELECT name FROM Projects WHERE id = {project_id}"
+                proj_df = cache_utils.cached_read_sql(session.get('user_id'), engine, proj_q)
+                if not proj_df.empty:
+                    project_name = proj_df.iloc[0]['name']
+            except Exception:
+                pass
+
+        # Friendly period labels based on what was clicked
+        def friendly_label():
+            # Use clicked_x from earlier logic if available
+            try:
+                clicked_x = clickData['points'][0]['x']
+            except Exception:
+                clicked_x = None
+
+            if period_mode == 'day' and clicked_x:
+                return f"Day {clicked_x} {calendar.month_name[selected_month]} {selected_year}"
+            if period_mode == 'week' and clicked_x:
+                return f"{clicked_x} {calendar.month_name[selected_month]} {selected_year}"
+            if period_mode == 'month' and clicked_x:
+                # clicked_x might be 'Jan' or 'January'
+                label = str(clicked_x)
+                return f"{label} {selected_year}"
+            # fallback
+            if period_mode == 'month':
+                return f"Year {selected_year}"
+            if period_mode == 'week':
+                return f"{calendar.month_name[selected_month]} {selected_year}"
+            return str(selected_year)
+
+        period_label = friendly_label()
+
+        # Build natural language summary
+        def change_text(curr, prev):
+            diff = curr - prev
+            if prev == 0:
+                if curr == 0:
+                    return "no change"
+                return f"an increase of ${diff:,.2f} (no prior period to compare)"
+            pct = (diff / prev) * 100
+            verb = "increase" if diff > 0 else "decrease" if diff < 0 else "no change"
+            return f"{verb} of ${abs(diff):,.2f} ({pct:+.1f}%)"
+
+        summary_sentence = html.Div([
+            html.H5(f"Collections — {period_label}", className='mb-2'),
+            html.P(f"Project: {project_name}", className='text-muted'),
+            html.P(f"For {period_label} the total collections were ${total_current:,.2f}; the previous period total was ${total_prev:,.2f} and the same period last year was ${total_prev_year:,.2f}. This represents {change_text(total_current, total_prev)} compared to the previous period and {change_text(total_current, total_prev_year)} compared to last year.")
+        ], className='mb-3')
+
+        # Prepare per-payment-title comparison sentences (amounts bolded)
+        comparisons = []
+        for _, row in merged.sort_values('current_amount', ascending=False).iterrows():
+            title = row.get('payment_title', 'Unknown')
+            cur = float(row.get('current_amount', 0.0))
+            prev = float(row.get('prev_amount', 0.0)) if 'prev_amount' in row else 0.0
+            pyear = float(row.get('prev_year_amount', 0.0)) if 'prev_year_amount' in row else 0.0
+            comparisons.append(html.P([
+                html.Span(f"{title}: "),
+                html.Strong(f"${cur:,.2f}"),
+                html.Span(" (previous: "),
+                html.Strong(f"${prev:,.2f}"),
+                html.Span("; last year: "),
+                html.Strong(f"${pyear:,.2f}"),
+                html.Span(").")
+            ], className='mb-1'))
+
+        # Data table for exact numbers
+        table = dash_table.DataTable(
+            data=merged.to_dict('records'),
+            columns=[
+                {'name': 'Payment Title', 'id': 'payment_title'},
+                {'name': 'Current', 'id': 'current_amount', 'type': 'numeric', 'format': {'specifier': ',.2f'}},
+                {'name': 'Previous Period', 'id': 'prev_amount', 'type': 'numeric', 'format': {'specifier': ',.2f'}},
+                {'name': 'Previous Year', 'id': 'prev_year_amount', 'type': 'numeric', 'format': {'specifier': ',.2f'}}
+            ],
+            page_size=10,
+            style_table={'overflowX': 'auto'},
+            style_cell={'textAlign': 'left', 'padding': '6px'},
+            style_header={'fontWeight': 'bold'}
+        )
+
+        # Find top and bottom payment titles
+        top_row = merged.loc[merged['current_amount'].idxmax()] if 'current_amount' in merged.columns and not merged.empty else None
+        bottom_row = merged.loc[merged['current_amount'].idxmin()] if 'current_amount' in merged.columns and not merged.empty else None
+
+        # Build conclusion items with bold amounts
+        conclusion_items = []
+        if top_row is not None:
+            conclusion_items.append(html.Li([html.Span("Highest: "), html.Strong(f"{top_row['payment_title']}"), html.Span(f" with ${float(top_row['current_amount']):,.2f}.")]))
+        if bottom_row is not None:
+            conclusion_items.append(html.Li([html.Span("Lowest: "), html.Strong(f"{bottom_row['payment_title']}"), html.Span(f" with ${float(bottom_row['current_amount']):,.2f}.")]))
+
+        # Suggestions (simple heuristics)
+        if top_row is not None:
+            conclusion_items.append(html.Li(f"Consider maintaining or boosting promotions for {top_row['payment_title']} which is performing best."))
+        if bottom_row is not None:
+            conclusion_items.append(html.Li(f"Investigate why {bottom_row['payment_title']} is low; review billing or collection processes for that category."))
+
+        conclusion = html.Div([
+            html.H6("Conclusion", className='mt-3'),
+            html.Ul(conclusion_items)
+        ])
+
+        return html.Div([summary_sentence, html.H6("Breakdown by Payment Title"), html.Div(comparisons), table, conclusion])
+    except Exception as e:
+        return html.Div(f"Error: {str(e)}", className='text-danger p-2')
+    finally:
+        if engine:
+            engine.dispose()
 
 # Helper function to get previous period dates
 def get_previous_period_dates(selected_year, selected_month, selected_week):
@@ -688,36 +1314,36 @@ def update_total_sales_modal(n_clicks, selected_year, selected_month, selected_w
         prev_period_label = get_period_label(prev_year, prev_month, prev_week)
         
         content = [
-            html.H5(f"Total Sales Analysis for {period_label}", className="mb-3"),
+            html.H5(f"Total Sales Analysis for {period_label}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"${current_sales:,.2f}", className="text-primary"),
-                            html.P(f"{current_stands:,} stands sold", className="text-muted")
+                            html.H6("Current Period", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${current_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{current_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4),
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title"),
-                            html.H4(f"${prev_sales:,.2f}", className="text-primary"),
-                            html.P(f"{prev_stands:,} stands sold", className="text-muted")
+                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${prev_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{prev_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4),
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"${prev_year_sales:,.2f}", className="text-primary"),
-                            html.P(f"{prev_year_stands:,} stands sold", className="text-muted")
+                            html.H6("Previous Year", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${prev_year_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{prev_year_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4)
-            ]),
+            ]), 
             html.Hr(),
             html.H6("Growth Analysis:", className="mt-3"),
             html.P([
@@ -865,32 +1491,32 @@ def update_total_stands_modal(n_clicks, selected_year, selected_month, selected_
         prev_period_label = get_period_label(prev_year, prev_month, prev_week)
         
         content = [
-            html.H5(f"Total Stands Sold Analysis for {period_label}", className="mb-3"),
+            html.H5(f"Total Stands Sold Analysis for {period_label}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"{current_stands:,}", className="text-primary"),
-                            html.P("Stands Sold", className="text-muted")
+                            html.H6("Current Period", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"{current_stands:,}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P("Stands Sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4),
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title"),
-                            html.H4(f"{prev_stands:,}", className="text-primary"),
-                            html.P("Stands Sold", className="text-muted")
+                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"{prev_stands:,}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P("Stands Sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4),
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"{prev_year_stands:,}", className="text-primary"),
-                            html.P("Stands Sold", className="text-muted")
+                            html.H6("Previous Year", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"{prev_year_stands:,}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P("Stands Sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4)
@@ -1048,32 +1674,32 @@ def update_average_sale_modal(n_clicks, selected_year, selected_month, selected_
         prev_period_label = get_period_label(prev_year, prev_month, prev_week)
         
         content = [
-            html.H5(f"Average Sale Value Analysis for {period_label}", className="mb-3"),
+            html.H5(f"Average Sale Value Analysis for {period_label}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"${current_average:,.2f}", className="text-primary"),
-                            html.P(f"From ${current_sales:,.2f} / {current_stands:,} stands", className="text-muted")
+                            html.H6("Current Period", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${current_average:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"From ${current_sales:,.2f} / {current_stands:,} stands", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4),
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title"),
-                            html.H4(f"${prev_average:,.2f}", className="text-primary"),
-                            html.P(f"From ${prev_sales:,.2f} / {prev_stands:,} stands", className="text-muted")
+                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${prev_average:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"From ${prev_sales:,.2f} / {prev_stands:,} stands", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4),
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"${prev_year_average:,.2f}", className="text-primary"),
-                            html.P(f"From ${prev_year_sales:,.2f} / {prev_year_stands:,} stands", className="text-muted")
+                            html.H6("Previous Year", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${prev_year_average:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"From ${prev_year_sales:,.2f} / {prev_year_stands:,} stands", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=4)
@@ -1257,14 +1883,14 @@ def update_top_agent_modal(n_clicks, selected_year, selected_month, selected_wee
         prev_period_label = get_period_label(prev_year, prev_month, prev_week)
         
         content = [
-            html.H5(f"Top Agent Analysis for {period_label}", className="mb-3"),
+            html.H5(f"Top Agent Analysis for {period_label}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Current Period Top Agent", className="card-title"),
-                            html.H4(current_agent, className="text-primary"),
-                            html.P(f"${current_sales:,.2f} from {current_stands:,} stands", className="text-muted")
+                            html.H6("Current Period Top Agent", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(current_agent, className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"${current_sales:,.2f} from {current_stands:,} stands", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
                 ], width=12)
@@ -1289,11 +1915,12 @@ def update_top_agent_modal(n_clicks, selected_year, selected_month, selected_wee
 
 # Modal content callbacks for graphs
 @callback(
-    Output("project-sales-modal-body", "children"),
+    Output("sales-insights-panel-body", "children", allow_duplicate=True),
     [Input("project-sales-chart", "clickData")],
     [State("sales-year-dropdown", "value"),
      State("sales-month-dropdown", "value"),
-     State("sales-week-dropdown", "value")]
+     State("sales-week-dropdown", "value")],
+     prevent_initial_call = True
 )
 def update_project_sales_modal(clickData, selected_year, selected_month, selected_week):
     if not clickData:
@@ -1411,35 +2038,39 @@ def update_project_sales_modal(clickData, selected_year, selected_month, selecte
         prev_period_label = get_period_label(prev_year, prev_month, prev_week)
         
         content = [
-            html.H5(f"Project Sales Analysis: {project_name}", className="mb-3"),
+            html.H5(f"Project Sales Analysis: {project_name}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"${current_sales:,.2f}", className="text-primary"),
-                            html.P(f"{current_stands:,} stands sold", className="text-muted")
+                            html.H6("Current Period", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${current_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{current_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
-                ], width=4),
+                ], width=12)
+            ]),
+            dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title"),
-                            html.H4(f"${prev_sales:,.2f}", className="text-primary"),
-                            html.P(f"{prev_stands:,} stands sold", className="text-muted")
+                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${prev_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{prev_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
-                ], width=4),
+                ], width=12)
+            ]),
+            dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"${prev_year_sales:,.2f}", className="text-primary"),
-                            html.P(f"{prev_year_stands:,} stands sold", className="text-muted")
+                            html.H6("Previous Year", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${prev_year_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{prev_year_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
-                ], width=4)
+                ], width=12)
             ]),
             html.Hr(),
             html.H6("Growth Analysis:", className="mt-3"),
@@ -1475,11 +2106,12 @@ def update_project_sales_modal(clickData, selected_year, selected_month, selecte
             engine.dispose()
 
 @callback(
-    Output("agent-sales-modal-body", "children"),
+    Output("sales-insights-panel-body", "children", allow_duplicate=True),
     [Input("agent-sales-chart", "clickData")],
     [State("sales-year-dropdown", "value"),
      State("sales-month-dropdown", "value"),
-     State("sales-week-dropdown", "value")]
+     State("sales-week-dropdown", "value")],
+     prevent_initial_call = True
 )
 def update_agent_sales_modal(clickData, selected_year, selected_month, selected_week):
     if not clickData:
@@ -1587,35 +2219,39 @@ def update_agent_sales_modal(clickData, selected_year, selected_month, selected_
         prev_period_label = get_period_label(prev_year, prev_month, prev_week)
         
         content = [
-            html.H5(f"Agent Sales Analysis: {agent_name}", className="mb-3"),
+            html.H5(f"Agent Sales Analysis: {agent_name}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Current Period", className="card-title"),
-                            html.H4(f"${current_sales:,.2f}", className="text-primary"),
-                            html.P(f"{current_stands:,} stands sold", className="text-muted")
+                            html.H6("Current Period", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${current_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{current_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
-                ], width=4),
+                ], width=12)
+            ]),
+            dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title"),
-                            html.H4(f"${prev_sales:,.2f}", className="text-primary"),
-                            html.P(f"{prev_stands:,} stands sold", className="text-muted")
+                            html.H6(f"Previous {get_period_type(selected_month, selected_week)}", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${prev_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{prev_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
-                ], width=4),
+                ], width=12)
+            ]),
+            dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Previous Year", className="card-title"),
-                            html.H4(f"${prev_year_sales:,.2f}", className="text-primary"),
-                            html.P(f"{prev_year_stands:,} stands sold", className="text-muted")
+                            html.H6("Previous Year", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${prev_year_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{prev_year_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
-                ], width=4)
+                ], width=12)
             ]),
             html.Hr(),
             html.H6("Growth Analysis:", className="mt-3"),
@@ -1651,11 +2287,12 @@ def update_agent_sales_modal(clickData, selected_year, selected_month, selected_
             engine.dispose()
 
 @callback(
-    Output("targets-achieved-modal-body", "children"),
+    Output("sales-insights-panel-body", "children", allow_duplicate=True),
     [Input("targets-vs-achieved-chart", "clickData")],
     [State("sales-year-dropdown", "value"),
      State("sales-month-dropdown", "value"),
-     State("sales-week-dropdown", "value")]
+     State("sales-week-dropdown", "value")],
+     prevent_initial_call = True
 )
 def update_targets_achieved_modal(clickData, selected_year, selected_month, selected_week):
     if not clickData:
@@ -1743,26 +2380,28 @@ def update_targets_achieved_modal(clickData, selected_year, selected_month, sele
         period_label = get_period_label(selected_year, selected_month, selected_week)
         
         content = [
-            html.H5(f"Targets vs Achieved Analysis: {project_name}", className="mb-3"),
+            html.H5(f"Targets vs Achieved Analysis: {project_name}", className="mb-3", style={"fontSize": "11px"}),
             dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Actual Performance", className="card-title"),
-                            html.H4(f"${actual_sales:,.2f}", className="text-primary"),
-                            html.P(f"{actual_stands:,} stands sold", className="text-muted")
+                            html.H6("Actual Performance", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${actual_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{actual_stands:,} stands sold", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
-                ], width=6),
+                ], width=12)
+            ]),
+            dbc.Row([
                 dbc.Col([
                     dbc.Card([
                         dbc.CardBody([
-                            html.H6("Target Goals", className="card-title"),
-                            html.H4(f"${target_sales:,.2f}", className="text-primary"),
-                            html.P(f"{target_stands:,} stands targeted", className="text-muted")
+                            html.H6("Target Goals", className="card-title", style={"fontSize": "10px"}),
+                            html.H4(f"${target_sales:,.2f}", className="text-primary", style={"fontSize": "10px"}),
+                            html.P(f"{target_stands:,} stands targeted", className="text-muted", style={"fontSize": "10px"})
                         ])
                     ], className="mb-3")
-                ], width=6)
+                ], width=12)
             ]),
             html.Hr(),
             html.H6("Achievement Analysis:", className="mt-3"),
@@ -1988,6 +2627,16 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
         return ["$0.00", "0 stands", "$0.00", "N/A", empty_fig, empty_fig, empty_fig, empty_fig, empty_fig]
     
     try:
+        # If the refresh button triggered this callback, clear the user's cached query results
+        try:
+            triggered_id = ctx.triggered_id if ctx.triggered_id else None
+            if triggered_id and "refresh-sales-button" in str(triggered_id):
+                try:
+                    cache_utils.clear_user_cache(session.get('user_id'))
+                except Exception:
+                    pass
+        except Exception:
+            pass
         # Build project filter
         project_filter = ""
         if project_id and project_id != 'all':
@@ -2094,6 +2743,13 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 xaxis_tickangle=-45,
                 hovermode='closest',
                 barmode='group',
+                legend=dict(
+                    orientation='h',
+                    yanchor='bottom',
+                    y=1.02,
+                    xanchor='left',
+                    x=0
+                ),
                 template='plotly_white',
                 height=400
             )
@@ -2155,6 +2811,13 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 xaxis_tickangle=-45,
                 hovermode='closest',
                 barmode='group',
+                legend=dict(
+                    orientation='h',
+                    yanchor='bottom',
+                    y=1.02,
+                    xanchor='left',
+                    x=0
+                ),
                 template='plotly_white',
                 height=400
             )
@@ -2230,6 +2893,13 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 xaxis_tickangle=-45,
                 hovermode='closest',
                 barmode='group',
+                legend=dict(
+                    orientation='h',
+                    yanchor='bottom',
+                    y=1.02,
+                    xanchor='left',
+                    x=0
+                ),
                 template='plotly_white',
                 height=400
             )
@@ -2324,6 +2994,13 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 xaxis_title="Project",
                 yaxis_title="Amount ($)",
                 barmode='group',
+                legend=dict(
+                    orientation='h',
+                    yanchor='bottom',
+                    y=1.02,
+                    xanchor='left',
+                    x=0
+                ),
                 xaxis_tickangle=-45,
                 template='plotly_white',
                 hovermode='x unified',
@@ -2477,6 +3154,16 @@ def populate_projects(n_clicks, selected_year, selected_month, selected_week):
         return [{'label': 'All Projects', 'value': 'all'}]
     
     try:
+        # If the refresh button was clicked, clear user's cache so fresh project list is fetched
+        try:
+            triggered_id = ctx.triggered_id if ctx.triggered_id else None
+            if triggered_id and "refresh-sales-button" in str(triggered_id):
+                try:
+                    cache_utils.clear_user_cache(session.get('user_id'))
+                except Exception:
+                    pass
+        except Exception:
+            pass
         # Build date condition
         if selected_week and selected_month != 0:
             days_in_month = calendar.monthrange(selected_year, selected_month)[1]
@@ -2681,7 +3368,8 @@ def render_deposits_content(view_type, n_clicks, selected_year, selected_month, 
             table_data_store = table_data.to_json(orient='split')
             download_href = create_csv_download_link(table_data)
             
-            return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store, download_href]
+            # give the graph an id so clicks can be captured for insights
+            return [dcc.Graph(id="payment-distribution-chart", figure=fig, config={'displayModeBar': False}), table_data_store, download_href]
             
     except Exception as e:
         print(f"Error in render_deposits_content: {e}")
@@ -2978,6 +3666,13 @@ def download_pdf_report(n_clicks, selected_year, selected_month, selected_week, 
                 xaxis_tickangle=-45,
                 hovermode='closest',
                 barmode='group',
+                legend=dict(
+                    orientation='h',
+                    yanchor='bottom',
+                    y=1.02,
+                    xanchor='left',
+                    x=0
+                ),
                 template='plotly_white',
                 height=500
             )
