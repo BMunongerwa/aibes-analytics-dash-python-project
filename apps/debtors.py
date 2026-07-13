@@ -595,21 +595,6 @@ layout = html.Div([
         ], className="mb-3"),
         
         # Debtors Distribution Chart
-        dbc.Row([
-            dbc.Col([
-                dbc.Card([
-                    dbc.CardHeader([
-                        html.H5([
-                            html.I(className="fas fa-chart-bar me-2"),
-                            "Debtors Distribution by Ageing"
-                        ], className="mb-0")
-                    ]),
-                    dbc.CardBody([
-                        dcc.Graph(id="debtors-distribution-chart", style={"height": "400px"})
-                    ])
-                ])
-            ], width=12)
-        ]),
         
         # Chart Row
         dbc.Row([
@@ -801,7 +786,70 @@ layout = html.Div([
                     ], style={"padding": "0"})
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
             ], width=12, className="mb-4")
-        ])
+        ]),
+
+        # ========== AGEING SUMMARY TABLES SECTION ==========
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        html.Div([
+                            html.Span([
+                                html.I(className="fas fa-table me-2"),
+                                "Ageing Summary by Project"
+                            ], className="fw-bold me-2"),
+                            html.Div([
+                                dbc.ButtonGroup([
+                                    html.A(
+                                        dbc.Button([html.I(className="fas fa-download me-1"), "CSV"], size="sm", color="primary", className="btn-sm"),
+                                        id="ageing-summary-csv-btn",
+                                        href="",
+                                        download="ageing_summary.csv",
+                                    ),
+                                    html.A(
+                                        dbc.Button([html.I(className="fas fa-file-pdf me-1"), "PDF"], size="sm", color="danger", className="btn-sm"),
+                                        id="ageing-summary-pdf-btn",
+                                        href="",
+                                        download="ageing_summary.pdf",
+                                    ),
+                                    dbc.Button([html.I(className="fas fa-eye me-1"), "View"], id="ageing-summary-view-btn", color="secondary", size="sm", className="btn-sm"),
+                                ], size="sm"),
+                            ], className="ms-auto d-flex align-items-center")
+                        ], className="d-flex align-items-center w-100 justify-content-between")
+                    ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
+                    dbc.CardBody([
+                        dcc.Store(id="ageing-summary-store", data={}),
+                        
+                        # Deposits Table
+                        dbc.Row([
+                            dbc.Col([
+                                html.H6([
+                                    html.I(className="fas fa-coins me-2", style={"color": "#28a745"}),
+                                    "Deposits - Ageing Summary"
+                                ], className="fw-bold mb-3"),
+                                html.Div(id="ageing-summary-deposits-table-container", children=[
+                                    html.P("Loading deposits data...", className="text-muted")
+                                ])
+                            ], width=12, className="mb-4")
+                        ]),
+                        
+                        # Instalments Table
+                        dbc.Row([
+                            dbc.Col([
+                                html.H6([
+                                    html.I(className="fas fa-calendar-alt me-2", style={"color": "#007bff"}),
+                                    "Instalments - Ageing Summary"
+                                ], className="fw-bold mb-3"),
+                                html.Div(id="ageing-summary-instalments-table-container", children=[
+                                    html.P("Loading instalments data...", className="text-muted")
+                                ])
+                            ], width=12, className="mb-4")
+                        ])
+                    ], style={"padding": "15px"})
+                ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
+            ], width=12, className="mb-4")
+        ]),
+
     ], className="mt-1", fluid=True, style={"paddingTop": "20px"}),
 ])
 
@@ -817,13 +865,13 @@ def toggle_debtors_filter(filter_data, is_open):
         return is_open
     return not is_open
 
+
 # Main callback to update all debtors data
 @callback(
     [Output("total-debtors", "children"),
      Output("total-amount-due", "children"),
      Output("average-amount-due", "children"),
      Output("top-debtor", "children"),
-     Output("debtors-distribution-chart", "figure"),
      Output("amount-distribution-chart", "figure"),
      Output("debtors-tables-container", "children"),
      Output("debtors-table", "columns"),
@@ -886,8 +934,7 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
         empty_fig = go.Figure()
         empty_fig.update_layout(title="No Data - Please Connect to Database")
         empty_alert = html.Div([html.P("No data available", className="mb-0")])
-        return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, [], [], [], {}, "", "", "", "", [{'label':'All','value':'All'}], 'All', [], [], empty_alert, new_view_store]
-    
+        return ["0", "$0.00", "$0.00", "N/A", empty_fig, [], [], [], {}, "", "", "", "", [{'label':'All','value':'All'}], 'All', [], [], empty_alert, new_view_store]
     try:
         # Convert dates to proper format - default to all-time records
         if not start_date:
@@ -1024,7 +1071,7 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             empty_fig = go.Figure()
             empty_fig.update_layout(title="No Debtors Found for Selected Period")
             empty_alert = html.Div([html.P("No debtors found for the selected period", className="mb-0")])
-            return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, [], [], [], {}, "", "", "", "", [{'label':'All','value':'All'}], 'All', [], [], empty_alert, new_view_store]
+            return ["0", "$0.00", "$0.00", "N/A", empty_fig, [], [], [], {}, "", "", "", "", [{'label':'All','value':'All'}], 'All', [], [], empty_alert, new_view_store]
         
         # Calculate metrics
         total_debtors = len(df)
@@ -1151,82 +1198,10 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             columns_for_table = []
             data_for_table = []
 
-        # Create debtors distribution chart by ageing categories
-        categories = ['120+', '120', '90', '60', '30']
-        debtors_counts = []
-        balance_amounts = []
-        
         ageing_columns = []
         ageing_data = []
         ageing_csv_href = ""
         age_query_error = False
-        
-        for cat in categories:
-            if cat == '120+':
-                # Months behind > 4 (more than 120 days)
-                mask = df['months_behind'] > 4
-            elif cat == '120':
-                # Months behind = 4 (exactly 120 days)
-                mask = df['months_behind'] == 4
-            elif cat == '90':
-                # Months behind = 3 (exactly 90 days)
-                mask = df['months_behind'] == 3
-            elif cat == '60':
-                # Months behind = 2 (exactly 60 days)
-                mask = df['months_behind'] == 2
-            elif cat == '30':
-                # Months behind = 1 (exactly 30 days)
-                mask = df['months_behind'] == 1
-            
-            # Count debtors in this category
-            count = mask.sum() if 'months_behind' in df.columns else 0
-            debtors_counts.append(count)
-            
-            # Sum balances for debtors in this category
-            balance_sum = df.loc[mask, 'debtors_balance'].sum() if 'debtors_balance' in df.columns and 'months_behind' in df.columns else 0.0
-            balance_amounts.append(balance_sum)
-        
-        distribution_fig = make_subplots(
-            rows=1,
-            cols=2,
-            shared_yaxes=False,
-            horizontal_spacing=0.1,
-            subplot_titles=(
-                "Number of Debtors",
-                "Debtors Balance"
-            )
-        )
-
-        # Add debtor count bars
-        distribution_fig.add_trace(go.Bar(
-            x=categories,
-            y=debtors_counts,
-            name='Number of Debtors',
-            marker_color='lightblue',
-            showlegend=False
-        ), row=1, col=1)
-
-        # Add balance amount bars
-        distribution_fig.add_trace(go.Bar(
-            x=categories,
-            y=balance_amounts,
-            name='Debtors Balance',
-            marker_color='darkblue',
-            showlegend=False
-        ), row=1, col=2)
-
-        distribution_fig.update_layout(
-            title_text="Debtors Distribution by Ageing Category",
-            margin=dict(l=40, r=40, t=70, b=40),
-            plot_bgcolor='rgba(0,0,0,0)',
-            paper_bgcolor='white',
-            font=dict(size=11)
-        )
-
-        distribution_fig.update_xaxes(title_text="Ageing Category (Days)", row=1, col=1)
-        distribution_fig.update_xaxes(title_text="Ageing Category (Days)", row=1, col=2)
-        distribution_fig.update_yaxes(title_text="Count", row=1, col=1)
-        distribution_fig.update_yaxes(title_text="Amount ($)", row=1, col=2)
 
         # Fetch ageing_analyses data independently (not filtered)
         ageing_csv_href = ""
@@ -1249,6 +1224,12 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                     aa.id,
                     aa.customer_account_id AS customer_id,
                     ca.account_name,
+                    COALESCE(aa.title, '') AS title,
+                    COALESCE(p.name, 'Unknown') AS project_name,
+                    COALESCE(aa.amount_due, 0) AS amount_due,
+                    COALESCE(aa.created_at, ca.registration_date) AS created_at,
+                    COALESCE(aa.payment_status, d.status, '') AS payment_status,
+                    COALESCE(aa.tenure, '') AS tenure,
                     ca.registration_date,
                     aa.bal_120_plus,
                     aa.bal_120,
@@ -1259,6 +1240,8 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                     aa.debtors_balance
                 FROM ageing_analyses aa
                 LEFT JOIN customer_accounts ca ON aa.customer_account_id = ca.id
+                LEFT JOIN projects p ON aa.project_id = p.id
+                LEFT JOIN debtors d ON d.customer_account_id = ca.customer_id
                 WHERE aa.debtors_balance != 0 AND aa.debtors_balance IS NOT NULL
 
                 ORDER BY aa.debtors_balance DESC
@@ -1271,13 +1254,15 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                         ageing_df[col] = pd.to_numeric(ageing_df[col], errors='coerce').fillna(0)
                     ageing_df['ageing_total'] = ageing_df[ageing_cols].sum(axis=1)
                     ageing_df = ageing_df.sort_values(['customer_id', 'debtors_balance', 'ageing_total'], ascending=[True, False, False])
-                    ageing_df = ageing_df.drop_duplicates(subset=['customer_id', 'debtors_balance'], keep='first')
+                    ageing_df = ageing_df.drop_duplicates(subset=['id'], keep='first')
                     ageing_df = ageing_df.drop(columns=['ageing_total']).reset_index(drop=True)
 
                 if 'registration_date' in ageing_df.columns:
                     ageing_df['registration_date'] = pd.to_datetime(ageing_df['registration_date']).dt.strftime('%Y-%m-%d')
+                if 'created_at' in ageing_df.columns:
+                    ageing_df['created_at'] = pd.to_datetime(ageing_df['created_at'], errors='coerce').dt.strftime('%Y-%m-%d')
 
-                numeric_ageing_cols = ['bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30', 'debtors_balance']
+                numeric_ageing_cols = ['bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30', 'debtors_balance', 'amount_due']
                 for col in numeric_ageing_cols:
                     if col in ageing_df.columns:
                         ageing_df[col] = pd.to_numeric(ageing_df[col], errors='coerce').fillna(0)
@@ -1287,6 +1272,12 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                     {"name": "ID", "id": "id"},
                     {"name": "Customer ID", "id": "customer_id"},
                     {"name": "Account Name", "id": "account_name"},
+                    {"name": "Title", "id": "title"},
+                    {"name": "Project", "id": "project_name"},
+                    {"name": "Amount Due", "id": "amount_due"},
+                    {"name": "Payment Status", "id": "payment_status"},
+                    {"name": "Tenure", "id": "tenure"},
+                    {"name": "Created At", "id": "created_at"},
                     {"name": "Reg. Date", "id": "registration_date"},
                     {"name": "Stand ID", "id": "stand_id"},
                     {"name": "120+ Days", "id": "bal_120_plus"},
@@ -1302,6 +1293,12 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                         'id': '',
                         'customer_id': '',
                         'account_name': 'Totals',
+                        'title': '',
+                        'project_name': '',
+                        'amount_due': ageing_df['amount_due'].replace(r'[\$,]', '', regex=True).astype(float).sum() if 'amount_due' in ageing_df.columns else 0,
+                        'payment_status': '',
+                        'tenure': '',
+                        'created_at': '',
                         'registration_date': '',
                         'stand_id': '',
                         'bal_120_plus': ageing_df['bal_120_plus'].replace(r'[\$,]', '', regex=True).astype(float).sum() if 'bal_120_plus' in ageing_df.columns else 0,
@@ -1311,12 +1308,9 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                         'bal_30': ageing_df['bal_30'].replace(r'[\$,]', '', regex=True).astype(float).sum() if 'bal_30' in ageing_df.columns else 0,
                         'debtors_balance': ageing_df['debtors_balance'].replace(r'[\$,]', '', regex=True).astype(float).sum() if 'debtors_balance' in ageing_df.columns else 0,
                     }
-                    for col in ['bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30', 'debtors_balance']:
-                        if col in totals_row:
-                            totals_row[col] = f"${totals_row[col]:,.2f}"
-                    ageing_df = pd.concat([ageing_df, pd.DataFrame([totals_row])], ignore_index=True)
                 except Exception as e:
                     print(f"Error computing ageing totals row: {e}")
+                    totals_row = None
 
                 ageing_data = ageing_df.to_dict('records')
                 try:
@@ -1363,7 +1357,6 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             f"${total_amount_due:,.2f}",
             f"${average_amount_due:,.2f}",
             f"{top_debtor_name} (${top_debtor_amount:,.2f})",
-            distribution_fig,
             amount_fig,
             container_children,
             columns_for_table,
@@ -1382,7 +1375,7 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
         print(f"Error updating debtors data: {e}")
         empty_fig = go.Figure()
         empty_fig.update_layout(title=f"Error: {str(e)}")
-        return ["0", "$0.00", "$0.00", "N/A", empty_fig, empty_fig, [], [], [], {}, "", "", [{'label':'All','value':'All'}], 'All', [], [], new_view_store]
+        return ["0", "$0.00", "$0.00", "N/A", empty_fig, [], [], [], {}, "", "", [{'label':'All','value':'All'}], 'All', [], [], new_view_store]
     finally:
         if engine:
             engine.dispose()
@@ -1566,14 +1559,16 @@ def download_pdf(n_clicks, store_data):
 @callback(
     Output("ageing-csv-download", "data"),
     Input("ageing-csv-btn", "n_clicks"),
-    State("ageing-analyses-table", "data"),
+    # Use derived_virtual_data so downloads match client-side filters/sorting
+    State("ageing-analyses-table", "derived_virtual_data"),
     prevent_initial_call=True
 )
-def download_ageing_csv(n_clicks, ageing_data):
-    if not n_clicks or not ageing_data:
+def download_ageing_csv(n_clicks, ageing_visible_data):
+    # `ageing_visible_data` contains the rows currently visible after filtering/sorting
+    if not n_clicks or not ageing_visible_data:
         return None
     try:
-        df = pd.DataFrame(ageing_data)
+        df = pd.DataFrame(ageing_visible_data)
         csv_string = df.to_csv(index=False)
         return dict(content=csv_string, filename="ageing_analyses.csv")
     except Exception as e:
@@ -1585,14 +1580,16 @@ def download_ageing_csv(n_clicks, ageing_data):
 @callback(
     Output("ageing-pdf-download", "data"),
     Input("ageing-pdf-btn", "n_clicks"),
-    State("ageing-analyses-table", "data"),
+    # Use derived_virtual_data so downloads match client-side filters/sorting
+    State("ageing-analyses-table", "derived_virtual_data"),
     prevent_initial_call=True
 )
-def download_ageing_pdf(n_clicks, ageing_data):
-    if not n_clicks or not ageing_data:
+def download_ageing_pdf(n_clicks, ageing_visible_data):
+    # `ageing_visible_data` contains the rows currently visible after filtering/sorting
+    if not n_clicks or not ageing_visible_data:
         return None
     try:
-        df = pd.DataFrame(ageing_data)
+        df = pd.DataFrame(ageing_visible_data)
 
         # Create HTML content for PDF
         engine = get_user_db_engine()
@@ -1712,6 +1709,8 @@ def download_ageing_pdf(n_clicks, ageing_data):
     except Exception as e:
         print(f"Error downloading Ageing PDF: {e}")
         return None
+
+
 
 
 # --- Insights modals callbacks ---
@@ -1883,4 +1882,541 @@ def fill_top_debtor_body(is_open, store_data):
             html.Ul(items)
         ])
     return "No debtor data"
+
+
+
+
+# ============================================================================
+# AGEING SUMMARY HELPER FUNCTIONS
+# ============================================================================
+
+def get_ageing_summary_data(engine, description_type='Deposit'):
+    """
+    Fetch ageing summary data grouped by project.
+    
+    Args:
+        engine: Database engine connection
+        description_type: 'Deposit' or 'Instalment'
+    
+    Returns:
+        DataFrame with project ageing totals
+    """
+    if not engine:
+        return pd.DataFrame()
+    
+    try:
+        clean_title = str(description_type).strip()
+        title_filter = ""
+        params = {}
+        if clean_title:
+            # Use MySQL/pymysql named param style and match title case exactly
+            title_filter = "aa.title = %(title)s"
+            params['title'] = clean_title
+
+        query = f"""
+        SELECT 
+            p.name AS project_name,
+            COALESCE(SUM(aa.bal_120_plus), 0) AS bal_120_plus,
+            COALESCE(SUM(aa.bal_120), 0) AS bal_120,
+            COALESCE(SUM(aa.bal_90), 0) AS bal_90,
+            COALESCE(SUM(aa.bal_60), 0) AS bal_60,
+            COALESCE(SUM(aa.bal_30), 0) AS bal_30,
+            COALESCE(SUM(aa.bal_120_plus + aa.bal_120 + aa.bal_90 + aa.bal_60 + aa.bal_30), 0) AS total
+        FROM ageing_analyses aa
+        LEFT JOIN projects p ON aa.project_id = p.id
+        WHERE {title_filter}
+        GROUP BY p.id, p.name
+        ORDER BY p.name
+        """
+        
+        df = pd.read_sql(query, engine, params=params if params else None)
+
+        # If we got no results or all totals are zero, try common singular/plural variants
+        total_sum = 0
+        if not df.empty and 'total' in df.columns:
+            try:
+                total_sum = df['total'].sum()
+            except Exception:
+                total_sum = 0
+
+        if df.empty or total_sum == 0:
+            # Diagnostic: fetch a small sample of raw rows to help debugging
+            try:
+                diag_q = f"""
+                SELECT p.name AS project_name, aa.title, aa.bal_120_plus, aa.bal_120, aa.bal_90, aa.bal_60, aa.bal_30
+                FROM ageing_analyses aa
+                LEFT JOIN projects p ON aa.project_id = p.id
+                WHERE aa.title = %(title)s
+                """
+                try:
+                    df_diag = pd.read_sql(diag_q, engine, params={'title': clean_title})
+                    print(f"Ageing summary diagnostic rows for title='{clean_title}':\n", df_diag.head(20).to_dict(orient='records'))
+                except Exception as e:
+                    print(f"Diagnostic query failed: {e}")
+            except Exception:
+                pass
+
+            # Try variants: original, singular (remove trailing s), plural (add s)
+            variants = [clean_title]
+            if clean_title.lower().endswith('s'):
+                variants.append(clean_title[:-1])
+            else:
+                variants.append(clean_title + 's')
+
+            for var in variants:
+                try:
+                    params_try = {'title': var}
+                    df_try = pd.read_sql(query, engine, params=params_try)
+                    if not df_try.empty and 'total' in df_try.columns and df_try['total'].sum() > 0:
+                        print(f"Using title variant '{var}' for ageing summary (matched rows).")
+                        return df_try
+                except Exception:
+                    continue
+
+        return df if not df.empty else pd.DataFrame()
+    except Exception as e:
+        print(f"Error fetching ageing summary data: {e}")
+        return pd.DataFrame()
+
+
+def format_currency(value):
+    """Format value as currency"""
+    try:
+        num = float(value)
+        return f"${num:,.2f}"
+    except Exception:
+        return "$0.00"
+
+
+def create_ageing_summary_table(df, title_column_value):
+    """
+    Create a Dash DataTable for ageing summary.
+    
+    Args:
+        df: DataFrame with ageing summary data
+        title_column_value: Value for the title column (e.g., 'Deposit' or 'Instalments')
+    
+    Returns:
+        Tuple of (table_html, data_for_export)
+    """
+    if df.empty:
+        return dash_table.DataTable(
+            data=[],
+            columns=[],
+            style_cell={'textAlign': 'left'},
+            style_data_conditional=[]
+        ), pd.DataFrame()
+    
+    # Format currency columns
+    df_display = df.copy()
+    currency_cols = ['bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30', 'total']
+    
+    for col in currency_cols:
+        if col in df_display.columns:
+            df_display[col] = df_display[col].apply(format_currency)
+    
+    # Add title column
+    df_display.insert(0, 'Type', title_column_value)
+    
+    # Rename columns for display
+    df_display = df_display.rename(columns={
+        'project_name': 'Project',
+        'bal_120_plus': '120+ Days',
+        'bal_120': '120 Days',
+        'bal_90': '90 Days',
+        'bal_60': '60 Days',
+        'bal_30': '30 Days',
+        'total': 'Total'
+    })
+    
+    columns = [{'name': i, 'id': i, 'type': 'text'} for i in df_display.columns]
+    
+    table = dash_table.DataTable(
+        data=df_display.to_dict('records'),
+        columns=columns,
+        style_cell={
+            'textAlign': 'center',
+            'padding': '10px',
+            'fontFamily': 'Arial, sans-serif',
+            'fontSize': '13px'
+        },
+        style_header={
+            'backgroundColor': '#092f53',
+            'color': 'white',
+            'fontWeight': 'bold',
+            'textAlign': 'center',
+            'padding': '12px',
+            'borderBottom': '2px solid #092f53'
+        },
+        style_data_conditional=[
+            {
+                'if': {'row_index': 'odd'},
+                'backgroundColor': '#f8f9fa'
+            },
+            {
+                'if': {'column_id': 'Project'},
+                'fontWeight': 'bold',
+                'textAlign': 'left'
+            }
+        ],
+        style_table={'overflowX': 'auto'}
+    )
+    
+    return table, df_display
+
+
+def get_ageing_summary_customer_count_data(engine, description_type='Deposit'):
+    """
+    Fetch ageing summary customer counts grouped by project.
+    """
+    if not engine:
+        return pd.DataFrame()
+
+    try:
+        clean_title = str(description_type).strip()
+        title_filter = ""
+        params = {}
+        if clean_title:
+            title_filter = "WHERE title = %(title)s"
+            params['title'] = clean_title
+
+        query = f"""
+        SELECT
+            p.name AS project_name,
+            COALESCE(SUM(IF(agg.bal_120_plus > 0, 1, 0)), 0) AS cust_120_plus,
+            COALESCE(SUM(IF(agg.bal_120 > 0, 1, 0)), 0) AS cust_120,
+            COALESCE(SUM(IF(agg.bal_90 > 0, 1, 0)), 0) AS cust_90,
+            COALESCE(SUM(IF(agg.bal_60 > 0, 1, 0)), 0) AS cust_60,
+            COALESCE(SUM(IF(agg.bal_30 > 0, 1, 0)), 0) AS cust_30,
+            COALESCE(SUM(IF(agg.bal_120_plus > 0 OR agg.bal_120 > 0 OR agg.bal_90 > 0 OR agg.bal_60 > 0 OR agg.bal_30 > 0, 1, 0)), 0) AS total_customers
+        FROM (
+            SELECT
+                project_id,
+                customer_account_id,
+                MAX(bal_120_plus) AS bal_120_plus,
+                MAX(bal_120) AS bal_120,
+                MAX(bal_90) AS bal_90,
+                MAX(bal_60) AS bal_60,
+                MAX(bal_30) AS bal_30
+            FROM ageing_analyses
+            {title_filter}
+            GROUP BY project_id, customer_account_id
+        ) agg
+        LEFT JOIN projects p ON agg.project_id = p.id
+        GROUP BY p.id, p.name
+        ORDER BY p.name
+        """
+
+        df = pd.read_sql(query, engine, params=params if params else None)
+        return df if not df.empty else pd.DataFrame()
+    except Exception as e:
+        print(f"Error fetching ageing summary customer count data: {e}")
+        return pd.DataFrame()
+
+
+def create_ageing_summary_count_table(df, title_column_value):
+    """
+    Create a Dash DataTable for ageing summary customer counts.
+    """
+    if df.empty:
+        return dash_table.DataTable(
+            data=[],
+            columns=[],
+            style_cell={'textAlign': 'left'},
+            style_data_conditional=[]
+        ), pd.DataFrame()
+
+    df_display = df.copy()
+    df_display.insert(0, 'Type', title_column_value)
+    df_display = df_display.rename(columns={
+        'project_name': 'Project',
+        'cust_120_plus': '120+ Days',
+        'cust_120': '120 Days',
+        'cust_90': '90 Days',
+        'cust_60': '60 Days',
+        'cust_30': '30 Days',
+        'total_customers': 'Total Customers'
+    })
+
+    columns = [{'name': i, 'id': i, 'type': 'numeric' if i not in ('Type', 'Project') else 'text'} for i in df_display.columns]
+
+    table = dash_table.DataTable(
+        data=df_display.to_dict('records'),
+        columns=columns,
+        style_cell={
+            'textAlign': 'center',
+            'padding': '10px',
+            'fontFamily': 'Arial, sans-serif',
+            'fontSize': '13px'
+        },
+        style_header={
+            'backgroundColor': '#0d6efd',
+            'color': 'white',
+            'fontWeight': 'bold',
+            'textAlign': 'center',
+            'padding': '12px',
+            'borderBottom': '2px solid #0d6efd'
+        },
+        style_data_conditional=[
+            {
+                'if': {'row_index': 'odd'},
+                'backgroundColor': '#f8f9fa'
+            },
+            {
+                'if': {'column_id': 'Project'},
+                'fontWeight': 'bold',
+                'textAlign': 'left'
+            }
+        ],
+        style_table={'overflowX': 'auto'}
+    )
+
+    return table, df_display
+
+
+def generate_combined_pdf_report(deposits_table_data, deposits_count_data, instalments_table_data, instalments_count_data, company_info):
+    """
+    Generate a PDF report with both Deposits and Instalments ageing summary tables.
+    
+    Args:
+        deposits_table_data: DataFrame for deposits table
+        instalments_table_data: DataFrame for instalments table
+        company_info: Dictionary with company info
+    
+    Returns:
+        Base64 encoded PDF or None if generation fails
+    """
+    try:
+        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, PageBreak, Image
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.units import mm, inch
+        from datetime import datetime
+        import os
+
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=15*mm, rightMargin=15*mm, topMargin=15*mm, bottomMargin=15*mm)
+        elements = []
+        styles = getSampleStyleSheet()
+        
+        # Add logo if available
+        try:
+            logo_path = os.path.join(os.path.dirname(__file__), "..", "assets", "logo.png")
+            if os.path.exists(logo_path):
+                logo_img = Image(logo_path, width=4.2*inch, height=1.0*inch)
+                elements.append(logo_img)
+                elements.append(Spacer(1, 0.1*inch))
+        except Exception as e:
+            print(f"Error adding logo to PDF: {e}")
+
+        # Title
+        title_style = ParagraphStyle('title', parent=styles['Heading1'], fontSize=16, textColor=colors.HexColor('#092f53'), spaceAfter=6, alignment=1)
+        company_style = ParagraphStyle('company', parent=styles['Normal'], fontSize=12, fontName='Helvetica-Bold', spaceAfter=4)
+        subtitle_style = ParagraphStyle('subtitle', parent=styles['Normal'], fontSize=10, spaceAfter=12, alignment=1)
+        
+        elements.append(Paragraph(company_info.get('company_name', 'AIBES Real Estate'), company_style))
+        elements.append(Paragraph('Ageing Summary Report', title_style))
+        elements.append(Paragraph(f'Generated on: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}', subtitle_style))
+        elements.append(Spacer(1, 0.2*inch))
+
+        # Helper function to create table
+        def create_table_from_df(df, title):
+            elements.append(Paragraph(title, ParagraphStyle('section_title', parent=styles['Heading2'], fontSize=12, textColor=colors.white, backColor=colors.HexColor('#092f53'), spaceAfter=12)))
+            elements.append(Spacer(1, 0.1*inch))
+            
+            records = df.fillna('').values.tolist()
+            headers = list(df.columns)
+            
+            # Calculate column widths
+            page_w, page_h = landscape(A4)
+            left_margin = right_margin = 15 * mm
+            avail_width = page_w - (left_margin + right_margin)
+            
+            weights = []
+            for col in headers:
+                if col in ('Project',):
+                    weights.append(2.5)
+                else:
+                    weights.append(1.2)
+            total_w = sum(weights)
+            col_widths = [(w / total_w) * avail_width for w in weights]
+            
+            # Styles
+            header_style = ParagraphStyle('header', parent=styles['Normal'], fontSize=9, textColor=colors.white, fontName='Helvetica-Bold')
+            normal_style = ParagraphStyle('normal', parent=styles['Normal'], fontSize=8)
+            
+            table_data = []
+            table_data.append([Paragraph(str(h), header_style) for h in headers])
+            
+            for row in records:
+                row_cells = []
+                for cell in row:
+                    text = str(cell)
+                    row_cells.append(Paragraph(text, normal_style))
+                table_data.append(row_cells)
+            
+            tbl = Table(table_data, colWidths=col_widths, repeatRows=1)
+            tbl_style = TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#092f53')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('ALIGN', (0, 0), (0, -1), 'LEFT'),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f2f2f2')]),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, 0), 9),
+                ('FONTSIZE', (0, 1), (-1, -1), 8),
+            ])
+            tbl.setStyle(tbl_style)
+            elements.append(tbl)
+            elements.append(Spacer(1, 0.3*inch))
+
+        # Add tables
+        if not deposits_table_data.empty:
+            create_table_from_df(deposits_table_data, 'Deposits - Ageing Summary by Project')
+        if not deposits_count_data.empty:
+            create_table_from_df(deposits_count_data, 'Deposits - Customer Counts by Ageing Bracket')
+        if not instalments_table_data.empty:
+            create_table_from_df(instalments_table_data, 'Instalments - Ageing Summary by Project')
+        if not instalments_count_data.empty:
+            create_table_from_df(instalments_count_data, 'Instalments - Customer Counts by Ageing Bracket')
+
+        # Build PDF
+        doc.build(elements)
+        pdf_bytes = buf.getvalue()
+        buf.close()
+        
+        encoded = base64.b64encode(pdf_bytes).decode()
+        return f"data:application/pdf;base64,{encoded}"
+    except Exception as e:
+        print(f"Error generating combined PDF report: {e}")
+        return None
+
+
+def generate_combined_csv_export(deposits_table_data, deposits_count_data, instalments_table_data, instalments_count_data):
+    """
+    Generate combined CSV export with both tables.
+    
+    Args:
+        deposits_table_data: DataFrame for deposits amount summary
+        deposits_count_data: DataFrame for deposits customer counts
+        instalments_table_data: DataFrame for instalments amount summary
+        instalments_count_data: DataFrame for instalments customer counts
+    
+    Returns:
+        Base64 encoded CSV or None if generation fails
+    """
+    try:
+        output = io.StringIO()
+        
+        # Write Deposits amount summary
+        if not deposits_table_data.empty:
+            output.write('DEPOSITS - AGEING SUMMARY BY PROJECT\n')
+            output.write(deposits_table_data.to_csv(index=False))
+            output.write('\n\n')
+
+        # Write Deposits customer count summary
+        if not deposits_count_data.empty:
+            output.write('DEPOSITS - CUSTOMER COUNTS BY AGEING BRACKET\n')
+            output.write(deposits_count_data.to_csv(index=False))
+            output.write('\n\n')
+        
+        # Write Instalments amount summary
+        if not instalments_table_data.empty:
+            output.write('INSTALMENTS - AGEING SUMMARY BY PROJECT\n')
+            output.write(instalments_table_data.to_csv(index=False))
+            output.write('\n\n')
+
+        # Write Instalments customer count summary
+        if not instalments_count_data.empty:
+            output.write('INSTALMENTS - CUSTOMER COUNTS BY AGEING BRACKET\n')
+            output.write(instalments_count_data.to_csv(index=False))
+            output.write('\n\n')
+        
+        csv_content = output.getvalue()
+        output.close()
+        
+        encoded = base64.b64encode(csv_content.encode()).decode()
+        return f"data:text/csv;base64,{encoded}"
+    except Exception as e:
+        print(f"Error generating combined CSV export: {e}")
+        return None
+
+
+# ============================================================================
+# AGEING SUMMARY CALLBACKS
+# ============================================================================
+
+@callback(
+    [Output("ageing-summary-store", "data"),
+     Output("ageing-summary-deposits-table-container", "children"),
+     Output("ageing-summary-instalments-table-container", "children"),
+     Output("ageing-summary-csv-btn", "href"),
+     Output("ageing-summary-pdf-btn", "href")],
+    [Input("ageing-summary-view-btn", "n_clicks"),
+     Input("debtors-refresh-btn", "n_clicks")],
+    prevent_initial_call=False
+)
+def update_ageing_summary(view_clicks, refresh_clicks):
+    """Update ageing summary tables and download links"""
+    engine = get_user_db_engine()
+    
+    if not engine:
+        empty_message = html.Div([
+            html.P("Unable to connect to database", className="text-danger")
+        ])
+        return {}, empty_message, empty_message, "", ""
+    
+    try:
+        # Fetch data for both Deposits and Instalments
+        deposits_df = get_ageing_summary_data(engine, 'Deposit')
+        instalments_df = get_ageing_summary_data(engine, 'Instalments')
+        deposits_count_df = get_ageing_summary_customer_count_data(engine, 'Deposit')
+        instalments_count_df = get_ageing_summary_customer_count_data(engine, 'Instalments')
+        
+        # Create tables
+        deposits_table, deposits_display = create_ageing_summary_table(deposits_df, 'Deposits')
+        deposits_count_table, deposits_count_display = create_ageing_summary_count_table(deposits_count_df, 'Deposits')
+        instalments_table, instalments_display = create_ageing_summary_table(instalments_df, 'Instalments')
+        instalments_count_table, instalments_count_display = create_ageing_summary_count_table(instalments_count_df, 'Instalments')
+        
+        deposits_container = html.Div([
+            html.Div(deposits_table),
+            html.H6('Customer Counts by Aging Bracket', className='fw-semibold mt-3'),
+            html.Div(deposits_count_table)
+        ])
+        instalments_container = html.Div([
+            html.Div(instalments_table),
+            html.H6('Customer Counts by Aging Bracket', className='fw-semibold mt-3'),
+            html.Div(instalments_count_table)
+        ])
+        
+        # Generate download links
+        pdf_link = generate_combined_pdf_report(deposits_display, deposits_count_display, instalments_display, instalments_count_display, get_company_info(engine))
+        csv_link = generate_combined_csv_export(deposits_display, deposits_count_display, instalments_display, instalments_count_display)
+        
+        # Store data
+        store_data = {
+            'deposits': deposits_display.to_json(),
+            'deposits_counts': deposits_count_display.to_json(),
+            'instalments': instalments_display.to_json(),
+            'instalments_counts': instalments_count_display.to_json()
+        }
+        
+        return store_data, deposits_container, instalments_container, csv_link or "", pdf_link or ""
+    
+    except Exception as e:
+        print(f"Error updating ageing summary: {e}")
+        error_message = html.Div([
+            html.P(f"Error loading data: {str(e)}", className="text-danger")
+        ])
+        return {}, error_message, error_message, "", ""
+
+
+# ============================================================================
+# EXISTING HELPER FUNCTIONS AND CALLBACKS
+# ============================================================================
+
+
 

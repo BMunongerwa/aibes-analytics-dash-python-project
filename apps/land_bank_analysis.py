@@ -47,8 +47,11 @@ layout = html.Div([
                                 dcc.Dropdown(
                                     id="project-year-dropdown",
                                     options=[
-                                        {'label': str(year), 'value': year} 
-                                        for year in range(datetime.datetime.now().year, datetime.datetime.now().year - 10, -1)
+                                        {'label': 'All time', 'value': 0},
+                                        *(
+                                            {'label': str(year), 'value': year}
+                                            for year in range(datetime.datetime.now().year, datetime.datetime.now().year - 10, -1)
+                                        )
                                     ],
                                     value=datetime.datetime.now().year,
                                     clearable=False,
@@ -612,7 +615,9 @@ def update_stands_sold_modal(n_clicks, selected_year, selected_month, selected_w
     
     try:
         # Current period data
-        where_conditions = [f"YEAR(ca.registration_date) = {selected_year}"]
+        where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(ca.registration_date) = {selected_year}")
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(ca.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -627,8 +632,10 @@ def update_stands_sold_modal(n_clicks, selected_year, selected_month, selected_w
         where_clause += " AND ca.deleted = 0 AND sale_type_id != 3" if where_clause else "WHERE ca.deleted = 0 AND sale_type_id != 3"
         
         # Previous year data
-        prev_year = selected_year - 1
-        prev_where_conditions = [f"YEAR(ca.registration_date) = {prev_year}"]
+        prev_where_conditions = []
+        if selected_year and selected_year != 0:
+            prev_year = selected_year - 1
+            prev_where_conditions.append(f"YEAR(ca.registration_date) = {prev_year}")
         if selected_month and selected_month != 0:
             prev_where_conditions.append(f"MONTH(ca.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -745,7 +752,9 @@ def update_stands_reserved_modal(n_clicks, selected_year, selected_month, select
     
     try:
         # Current period data
-        where_conditions = [f"YEAR(s.registration_date) = {selected_year}"]
+        where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(s.registration_date) = {selected_year}")
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -760,8 +769,10 @@ def update_stands_reserved_modal(n_clicks, selected_year, selected_month, select
         where_clause += " AND s.available = 1 AND s.to_sale = 0" if where_clause else "WHERE s.available = 1 AND s.to_sale = 0"
         
         # Previous year data
-        prev_year = selected_year - 1
-        prev_where_conditions = [f"YEAR(s.registration_date) = {prev_year}"]
+        prev_where_conditions = []
+        if selected_year and selected_year != 0:
+            prev_year = selected_year - 1
+            prev_where_conditions.append(f"YEAR(s.registration_date) = {prev_year}")
         if selected_month and selected_month != 0:
             prev_where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -878,7 +889,9 @@ def update_stands_available_modal(n_clicks, selected_year, selected_month, selec
     
     try:
         # Current period data
-        where_conditions = [f"YEAR(s.registration_date) = {selected_year}"]
+        where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(s.registration_date) = {selected_year}")
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -893,8 +906,10 @@ def update_stands_available_modal(n_clicks, selected_year, selected_month, selec
         where_clause += " AND s.available = 1 AND s.to_sale = 1" if where_clause else "WHERE s.available = 1 AND s.to_sale = 1"
         
         # Previous year data
-        prev_year = selected_year - 1
-        prev_where_conditions = [f"YEAR(s.registration_date) = {prev_year}"]
+        prev_where_conditions = []
+        if selected_year and selected_year != 0:
+            prev_year = selected_year - 1
+            prev_where_conditions.append(f"YEAR(s.registration_date) = {prev_year}")
         if selected_month and selected_month != 0:
             prev_where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1005,7 +1020,9 @@ def update_total_projects_modal(n_clicks, selected_year, selected_month, selecte
     
     try:
         # Current period data
-        where_conditions = [f"YEAR(s.registration_date) = {selected_year}"]
+        where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(s.registration_date) = {selected_year}")
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1019,8 +1036,10 @@ def update_total_projects_modal(n_clicks, selected_year, selected_month, selecte
         where_clause = "WHERE " + " AND ".join(where_conditions) if where_conditions else ""
         
         # Previous year data
-        prev_year = selected_year - 1
-        prev_where_conditions = [f"YEAR(s.registration_date) = {prev_year}"]
+        prev_where_conditions = []
+        if selected_year and selected_year != 0:
+            prev_year = selected_year - 1
+            prev_where_conditions.append(f"YEAR(s.registration_date) = {prev_year}")
         if selected_month and selected_month != 0:
             prev_where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1174,7 +1193,9 @@ def update_residential_modal(n_clicks, selected_year, selected_month, selected_w
     
     try:
         # Current period data
-        where_conditions = [f"YEAR(s.registration_date) = {selected_year}"]
+        where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(s.registration_date) = {selected_year}")
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1188,8 +1209,10 @@ def update_residential_modal(n_clicks, selected_year, selected_month, selected_w
         where_clause = "WHERE " + " AND ".join(where_conditions) if where_conditions else ""
         
         # Previous year data
-        prev_year = selected_year - 1
-        prev_where_conditions = [f"YEAR(s.registration_date) = {prev_year}"]
+        prev_where_conditions = []
+        if selected_year and selected_year != 0:
+            prev_year = selected_year - 1
+            prev_where_conditions.append(f"YEAR(s.registration_date) = {prev_year}")
         if selected_month and selected_month != 0:
             prev_where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1311,7 +1334,9 @@ def update_agent_modal(n_clicks, selected_year, selected_month, selected_week, s
     
     try:
         # Current period data
-        where_conditions = [f"YEAR(ca.registration_date) = {selected_year}"]
+        where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(ca.registration_date) = {selected_year}")
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(ca.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1326,8 +1351,10 @@ def update_agent_modal(n_clicks, selected_year, selected_month, selected_week, s
         where_clause += " AND ca.agent_name IS NOT NULL AND ca.agent_name != '' AND ca.deleted = 0" if where_clause else "WHERE ca.agent_name IS NOT NULL AND ca.agent_name != '' AND ca.deleted = 0"
         
         # Previous year data
-        prev_year = selected_year - 1
-        prev_where_conditions = [f"YEAR(ca.registration_date) = {prev_year}"]
+        prev_where_conditions = []
+        if selected_year and selected_year != 0:
+            prev_year = selected_year - 1
+            prev_where_conditions.append(f"YEAR(ca.registration_date) = {prev_year}")
         if selected_month and selected_month != 0:
             prev_where_conditions.append(f"MONTH(ca.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1447,7 +1474,9 @@ def update_project_modal(n_clicks, selected_year, selected_month, selected_week,
     
     try:
         # Current period data for all projects
-        where_conditions = [f"YEAR(ca.registration_date) = {selected_year}"]
+        where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(ca.registration_date) = {selected_year}")
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(ca.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1460,8 +1489,10 @@ def update_project_modal(n_clicks, selected_year, selected_month, selected_week,
         where_clause += " AND deleted = 0 AND sale_type_id != 3" if where_clause else "WHERE deleted = 0 AND sale_type_id != 3"
         
         # Previous year data
-        prev_year = selected_year - 1
-        prev_where_conditions = [f"YEAR(ca.registration_date) = {prev_year}"]
+        prev_where_conditions = []
+        if selected_year and selected_year != 0:
+            prev_year = selected_year - 1
+            prev_where_conditions.append(f"YEAR(ca.registration_date) = {prev_year}")
         if selected_month and selected_month != 0:
             prev_where_conditions.append(f"MONTH(ca.registration_date) = {selected_month}")
         if selected_week and selected_month and selected_month != 0:
@@ -1750,7 +1781,9 @@ def load_project_options(selected_year, selected_month, selected_week):
     
     try:
         # Build WHERE clause for project options based on time filters
-        where_conditions = [f"YEAR(s.registration_date) = {selected_year}"]
+        where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(s.registration_date) = {selected_year}")
         
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
@@ -1945,8 +1978,11 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
     
     try:
         # Build WHERE clause based on all filters for stands data
-        where_conditions = [f"YEAR(s.registration_date) = {selected_year}"]
-        sold_where_conditions = [f"YEAR(ca.registration_date) = {selected_year}"]  # For agent data as well
+        where_conditions = []
+        sold_where_conditions = []
+        if selected_year and selected_year != 0:
+            where_conditions.append(f"YEAR(s.registration_date) = {selected_year}")
+            sold_where_conditions.append(f"YEAR(ca.registration_date) = {selected_year}")  # For agent data as well
         
         if selected_month and selected_month != 0:
             where_conditions.append(f"MONTH(s.registration_date) = {selected_month}")
@@ -2374,7 +2410,9 @@ def update_project_analysis(n_clicks, selected_year, selected_month, selected_we
         # Agent Performance Chart - Horizontal bar chart (independent of phase grouping)
         try:
             # Build WHERE clause for agent data
-            agent_where_conditions = [f"YEAR(ca.registration_date) = {selected_year}"]
+            agent_where_conditions = []
+            if selected_year and selected_year != 0:
+                agent_where_conditions.append(f"YEAR(ca.registration_date) = {selected_year}")
             
             if selected_month and selected_month != 0:
                 agent_where_conditions.append(f"MONTH(ca.registration_date) = {selected_month}")
