@@ -1834,19 +1834,25 @@ def update_leengate_mortgage_schedules(n_clicks, preload_data):
     if not engine:
         return [], []
     try:
-        # Updated Query: Added logic in the CASE statement to check for '&', ' AND ', or ' and '
+        # Updated Query: Added idnumbers and mobiles to the subquery and CASE statements
         query = text(
             """
             SELECT
             c.customer_type_id ,
             COALESCE(c.customer_name, '') AS customer_name,
-            COALESCE(c.mobile_1, '') AS phonenumber,
+            CASE 
+                WHEN c.customer_name LIKE '%&%' OR c.customer_name LIKE '% AND %' OR c.customer_name LIKE '% and %' THEN COALESCE(ad.mobiles, COALESCE(c.mobile_1, ''))
+                ELSE COALESCE(c.mobile_1, '')
+            END AS phonenumber,
             CASE
                 WHEN c.customer_name LIKE '%&%' OR c.customer_name LIKE '% AND %' OR c.customer_name LIKE '% and %' THEN COALESCE(ad.dobs, COALESCE(c.dob, ''))
                 WHEN c.customer_type_id = 2 THEN COALESCE(ad.dobs, '')
                 ELSE COALESCE(c.dob, '')
             END AS dob,
-            COALESCE(c.idnumber, '') AS idnumber,
+            CASE 
+                WHEN c.customer_name LIKE '%&%' OR c.customer_name LIKE '% AND %' OR c.customer_name LIKE '% and %' THEN COALESCE(ad.idnumbers, COALESCE(c.idnumber, ''))
+                ELSE COALESCE(c.idnumber, '')
+            END AS idnumber,
             COALESCE(ca.account_number, '') AS stand_number,
             COALESCE(ca.stand_value, 0) AS total_price,
             COALESCE(ca.stand_value_psm, 0) AS price_per_m2_usd,
@@ -1861,9 +1867,10 @@ def update_leengate_mortgage_schedules(n_clicks, preload_data):
             LEFT JOIN (
                 SELECT
                     ca2a.customer_id,
-                    GROUP_CONCAT(ca2a.dob ORDER BY ca2a.dob SEPARATOR ',') AS dobs
+                    GROUP_CONCAT(CASE WHEN ca2a.dob IS NOT NULL AND TRIM(CAST(ca2a.dob AS CHAR)) <> '' THEN ca2a.dob END ORDER BY ca2a.dob SEPARATOR ',') AS dobs,
+                    GROUP_CONCAT(CASE WHEN ca2a.idnumber IS NOT NULL AND TRIM(CAST(ca2a.idnumber AS CHAR)) <> '' THEN ca2a.idnumber END ORDER BY ca2a.idnumber SEPARATOR ',') AS idnumbers,
+                    GROUP_CONCAT(CASE WHEN ca2a.mobile_1 IS NOT NULL AND TRIM(CAST(ca2a.mobile_1 AS CHAR)) <> '' THEN ca2a.mobile_1 END ORDER BY ca2a.mobile_1 SEPARATOR ',') AS mobiles
                 FROM customer_additionals ca2a
-                WHERE ca2a.dob IS NOT NULL AND TRIM(CAST(ca2a.dob AS CHAR)) <> ''
                 GROUP BY ca2a.customer_id
             ) ad ON ad.customer_id = ca.customer_id
             WHERE COALESCE(p.id, ca.project_id) IN (4, 9)
@@ -1882,10 +1889,11 @@ def update_leengate_mortgage_schedules(n_clicks, preload_data):
         df['phonenumber'] = df['phonenumber'].fillna('')
         df['customer_name'] = df['customer_name'].fillna('')
         
-        # Apply the safe DOB formatter instead of standard pd.to_datetime 
-        # so it doesn't break on comma-separated joint DOBs
+        # Apply the safe DOB formatter so it doesn't break on comma-separated joint DOBs
         df['dob'] = df['dob'].apply(format_dob_safe)
         
+        # ID Number and Phone Number are strings, so we just fill NaNs. 
+        # Commas will naturally display as "12345, 67890" for joint accounts.
         df['idnumber'] = df['idnumber'].fillna('')
         df['stand_number'] = df['stand_number'].fillna('')
         
