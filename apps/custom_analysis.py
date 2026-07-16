@@ -142,13 +142,16 @@ def build_sql_query(query_data):
         conditions = query_data.get('conditions', [])
         group_by = query_data.get('group_by', [])
         order_by = query_data.get('order_by', [])
+        aggregations = query_data.get('aggregations', [])
         limit = query_data.get('limit', None)
 
-        if not selected_tables or not selected_columns:
+        if not selected_tables:
             return None
 
         # Build SELECT clause
         select_parts = []
+        
+        # Add regular columns
         for col in selected_columns:
             table_name = col.get('table')
             column_name = col.get('column')
@@ -159,6 +162,21 @@ def build_sql_query(query_data):
                 if alias:
                     col_str += f" AS {alias}"
                 select_parts.append(col_str)
+
+        # Add aggregation functions
+        for agg in aggregations:
+            func_type = agg.get('function', '').upper()
+            table_name = agg.get('table')
+            column_name = agg.get('column')
+            alias = agg.get('alias', '')
+
+            if func_type and table_name and column_name:
+                agg_str = f"{func_type}({table_name}.{column_name})"
+                if alias:
+                    agg_str += f" AS {alias}"
+                else:
+                    agg_str += f" AS {func_type}_{column_name}"
+                select_parts.append(agg_str)
 
         if not select_parts:
             return None
@@ -211,7 +229,17 @@ def build_sql_query(query_data):
         if where_clauses:
             sql_parts.append("WHERE " + " AND ".join(where_clauses))
 
-        if group_by:
+        # If aggregations exist but no GROUP BY, automatically group by all regular columns
+        if aggregations and not group_by:
+            group_parts = []
+            for col in selected_columns:
+                table_name = col.get('table')
+                column_name = col.get('column')
+                if table_name and column_name:
+                    group_parts.append(f"{table_name}.{column_name}")
+            if group_parts:
+                sql_parts.append("GROUP BY " + ", ".join(group_parts))
+        elif group_by:
             group_parts = []
             for gb in group_by:
                 table_name = gb.get('table')
@@ -427,6 +455,7 @@ layout = html.Div([
     dcc.Store(id='custom-analysis-column-order', storage_type='session'),
     dcc.Store(id='custom-analysis-selected-column', storage_type='session'),
     dcc.Store(id='custom-analysis-order-checkbox-state', storage_type='session'),
+    dcc.Store(id='custom-analysis-aggregations', storage_type='session'),
     dcc.Store(id='pdf-generation-status', storage_type='memory'),
     dcc.Interval(id='pdf-progress-interval', interval=100, disabled=True),
 
@@ -592,7 +621,20 @@ layout = html.Div([
                                         ], width=6)
                                     ])
                                 ])
-                            ], label="Advanced", tab_id="advanced-tab")
+                            ], label="Advanced", tab_id="advanced-tab"),
+
+                            # Aggregations Tab
+                            dbc.Tab([
+                                html.Div([
+                                    html.H6("Add Aggregation Functions", className="mb-3"),
+                                    html.P("Use aggregation functions like COUNT, SUM, AVG, MIN, MAX to summarize your data", className="text-muted small"),
+                                    html.Div(id="aggregations-container"),
+                                    dbc.Button([
+                                        html.I(className="fas fa-plus me-2"),
+                                        "Add Aggregation"
+                                    ], id="add-aggregation-btn", color="success", size="sm", className="mt-3")
+                                ])
+                            ], label="Aggregations", tab_id="aggregations-tab")
                         ], id="query-builder-tabs", active_tab="columns-tab")
                     ])
                 ], className="mb-4")
@@ -1089,9 +1131,9 @@ def manage_conditions(add_clicks, remove_clicks, selected_tables, query_data, sc
             'value': ''
         }
         conditions.append(new_condition)
-    elif isinstance(ctx_triggered, dict) and ctx.triggered_id.startswith('remove-condition-'):
-        idx = int(ctx.triggered_id.split('-')[-1])
-        if 0 <= idx < len(conditions):
+    elif isinstance(ctx_triggered, dict) and ctx_triggered.get('type') == 'remove-condition-btn':
+        idx = ctx_triggered.get('index')
+        if isinstance(idx, int) and 0 <= idx < len(conditions):
             conditions.pop(idx)
 
     # Create condition components
@@ -1278,12 +1320,13 @@ def update_conditions_from_ui(tables, columns, operators, values, query_data):
     [Output('groupby-container', 'children'),
      Output('custom-analysis-query-data', 'data', allow_duplicate=True)],
     [Input('add-groupby-btn', 'n_clicks'),
+     Input({'type': 'remove-groupby-btn', 'index': ALL}, 'n_clicks'),
      Input('tables-dropdown', 'value'),
      Input('custom-analysis-query-data', 'data')],
     State('custom-analysis-schema', 'data'),
     prevent_initial_call=True
 )
-def manage_groupby(add_clicks, selected_tables, query_data, schema):
+def manage_groupby(add_clicks, remove_clicks, selected_tables, query_data, schema):
     if not query_data:
         query_data = {}
 
@@ -1296,9 +1339,9 @@ def manage_groupby(add_clicks, selected_tables, query_data, schema):
             'table': selected_tables[0],
             'column': ''
         })
-    elif isinstance(ctx_triggered, str) and ctx.triggered_id.startswith('remove-groupby-'):
-        idx = int(ctx.triggered_id.split('-')[-1])
-        if 0 <= idx < len(group_by):
+    elif isinstance(ctx_triggered, dict) and ctx_triggered.get('type') == 'remove-groupby-btn':
+        idx = ctx_triggered.get('index')
+        if isinstance(idx, int) and 0 <= idx < len(group_by):
             group_by.pop(idx)
 
     groupby_components = []
@@ -1333,7 +1376,7 @@ def manage_groupby(add_clicks, selected_tables, query_data, schema):
                 dbc.Col([
                     dbc.Button([
                         html.I(className='fas fa-trash')
-                    ], id=f'remove-groupby-{i}', color='danger', size='sm', className='mb-2')
+                    ], id={'type': 'remove-groupby-btn', 'index': i}, color='danger', size='sm', className='mb-2')
                 ], width=2)
             ], className='mb-3 align-items-end')
         )
@@ -1346,12 +1389,13 @@ def manage_groupby(add_clicks, selected_tables, query_data, schema):
     [Output('orderby-container', 'children'),
      Output('custom-analysis-query-data', 'data', allow_duplicate=True)],
     [Input('add-orderby-btn', 'n_clicks'),
+     Input({'type': 'remove-orderby-btn', 'index': ALL}, 'n_clicks'),
      Input('tables-dropdown', 'value'),
      Input('custom-analysis-query-data', 'data')],
     State('custom-analysis-schema', 'data'),
     prevent_initial_call=True
 )
-def manage_orderby(add_clicks, selected_tables, query_data, schema):
+def manage_orderby(add_clicks, remove_clicks, selected_tables, query_data, schema):
     if not query_data:
         query_data = {}
 
@@ -1365,9 +1409,9 @@ def manage_orderby(add_clicks, selected_tables, query_data, schema):
             'column': '',
             'direction': 'ASC'
         })
-    elif isinstance(ctx_triggered, str) and ctx.triggered_id.startswith('remove-orderby-'):
-        idx = int(ctx.triggered_id.split('-')[-1])
-        if 0 <= idx < len(order_by):
+    elif isinstance(ctx_triggered, dict) and ctx_triggered.get('type') == 'remove-orderby-btn':
+        idx = ctx_triggered.get('index')
+        if isinstance(idx, int) and 0 <= idx < len(order_by):
             order_by.pop(idx)
 
     orderby_components = []
@@ -1413,7 +1457,7 @@ def manage_orderby(add_clicks, selected_tables, query_data, schema):
                 dbc.Col([
                     dbc.Button([
                         html.I(className='fas fa-trash')
-                    ], id=f'remove-orderby-{i}', color='danger', size='sm', className='mb-2')
+                    ], id={'type': 'remove-orderby-btn', 'index': i}, color='danger', size='sm', className='mb-2')
                 ], width=2)
             ], className='mb-3 align-items-end')
         )
@@ -1490,6 +1534,164 @@ def update_query_limit(limit_value, query_data):
 
     return query_data
 
+# Manage Aggregations rows
+@callback(
+    [Output('aggregations-container', 'children'),
+     Output('custom-analysis-aggregations', 'data', allow_duplicate=True)],
+    [Input('add-aggregation-btn', 'n_clicks'),
+     Input('tables-dropdown', 'value'),
+     Input('custom-analysis-aggregations', 'data')],
+    State('custom-analysis-schema', 'data'),
+    prevent_initial_call=True
+)
+def manage_aggregations(add_clicks, selected_tables, aggregations_data, schema):
+    if not selected_tables or not schema:
+        return html.P("Select tables first to add aggregations", className="text-muted"), []
+
+    # Initialize aggregations list
+    aggregations = aggregations_data if aggregations_data else []
+
+    # If add button was clicked, add a new aggregation row
+    if ctx.triggered_id == 'add-aggregation-btn':
+        aggregations.append({
+            'table': selected_tables[0] if selected_tables else None,
+            'column': None,
+            'function': 'COUNT',
+            'alias': ''
+        })
+
+    # Build aggregation rows
+    agg_rows = []
+    for i, agg in enumerate(aggregations):
+        table_name = agg.get('table', selected_tables[0] if selected_tables else None)
+        
+        # Get columns for the selected table
+        table_columns = []
+        if table_name and table_name in schema:
+            # Filter for numeric columns for SUM, AVG, MIN, MAX
+            table_columns = [
+                {'label': col['name'], 'value': col['name'], 'type': col['type']}
+                for col in schema[table_name]
+                if col['type'].lower() in ['int', 'float', 'decimal', 'double', 'numeric', 'bigint', 'smallint', 'tinyint']
+            ]
+            # Add all columns for COUNT
+            all_cols = [{'label': col['name'], 'value': col['name']} for col in schema[table_name]]
+
+        agg_row = dbc.Row([
+            dbc.Col([
+                dcc.Dropdown(
+                    id={'type': 'agg-table-select', 'index': i},
+                    options=[{'label': t, 'value': t} for t in selected_tables],
+                    value=table_name,
+                    className='mb-2'
+                )
+            ], width=3, md=3, lg=3),
+            dbc.Col([
+                dcc.Dropdown(
+                    id={'type': 'agg-column-dropdown', 'index': i},
+                    options=[{'label': col['name'], 'value': col['name']} for col in schema.get(table_name, [])],
+                    value=agg.get('column'),
+                    className='mb-2'
+                )
+            ], width=3, md=3, lg=3),
+            dbc.Col([
+                dcc.Dropdown(
+                    id={'type': 'agg-function-select', 'index': i},
+                    options=[
+                        {'label': 'COUNT', 'value': 'COUNT'},
+                        {'label': 'SUM', 'value': 'SUM'},
+                        {'label': 'AVG', 'value': 'AVG'},
+                        {'label': 'MIN', 'value': 'MIN'},
+                        {'label': 'MAX', 'value': 'MAX'}
+                    ],
+                    value=agg.get('function', 'COUNT'),
+                    className='mb-2'
+                )
+            ], width=2, md=2, lg=2),
+            dbc.Col([
+                dbc.Input(
+                    id={'type': 'agg-alias-input', 'index': i},
+                    placeholder='Alias (optional)',
+                    type='text',
+                    value=agg.get('alias', ''),
+                    className='mb-2'
+                )
+            ], width=3, md=3, lg=3),
+            dbc.Col([
+                dbc.Button([
+                    html.I(className="fas fa-trash")
+                ], id={'type': 'remove-agg-btn', 'index': i}, color="danger", size="sm", outline=True)
+            ], width=1, md=1, lg=1)
+        ], className="border-bottom py-2 mb-2 align-items-center")
+
+        agg_rows.append(agg_row)
+
+    if not agg_rows:
+        agg_rows = [html.P("No aggregations added yet", className="text-muted")]
+
+    return agg_rows, aggregations
+
+# Update aggregations data when aggregation inputs change
+@callback(
+    Output('custom-analysis-aggregations', 'data', allow_duplicate=True),
+    [Input({'type': 'agg-table-select', 'index': ALL}, 'value'),
+     Input({'type': 'agg-column-dropdown', 'index': ALL}, 'value'),
+     Input({'type': 'agg-function-select', 'index': ALL}, 'value'),
+     Input({'type': 'agg-alias-input', 'index': ALL}, 'value'),
+     Input({'type': 'remove-agg-btn', 'index': ALL}, 'n_clicks')],
+    State('custom-analysis-aggregations', 'data'),
+    prevent_initial_call=True
+)
+def update_aggregations_from_ui(tables, columns, functions, aliases, remove_clicks, aggregations_data):
+    if not aggregations_data:
+        aggregations_data = []
+
+    # Handle removal of aggregation rows
+    triggered = ctx.triggered_id
+    if isinstance(triggered, dict) and triggered.get('type') == 'remove-agg-btn':
+        remove_index = triggered.get('index')
+        if isinstance(remove_index, int) and 0 <= remove_index < len(aggregations_data):
+            aggregations_data = [agg for idx, agg in enumerate(aggregations_data) if idx != remove_index]
+
+    aggregations = []
+    max_rows = max(
+        len(tables) if tables else 0,
+        len(columns) if columns else 0,
+        len(functions) if functions else 0,
+        len(aliases) if aliases else 0,
+        len(aggregations_data) if aggregations_data else 0
+    )
+
+    for i in range(max_rows):
+        table_val = tables[i] if tables and i < len(tables) else (aggregations_data[i]['table'] if aggregations_data and i < len(aggregations_data) else None)
+        col_val = columns[i] if columns and i < len(columns) else (aggregations_data[i]['column'] if aggregations_data and i < len(aggregations_data) else None)
+        func_val = functions[i] if functions and i < len(functions) else (aggregations_data[i]['function'] if aggregations_data and i < len(aggregations_data) else 'COUNT')
+        alias_val = aliases[i] if aliases and i < len(aliases) else (aggregations_data[i]['alias'] if aggregations_data and i < len(aggregations_data) else '')
+
+        if table_val and col_val:
+            aggregations.append({
+                'table': table_val,
+                'column': col_val,
+                'function': func_val or 'COUNT',
+                'alias': alias_val
+            })
+
+    return aggregations
+
+# Persist aggregations to query data
+@callback(
+    Output('custom-analysis-query-data', 'data', allow_duplicate=True),
+    Input('custom-analysis-aggregations', 'data'),
+    State('custom-analysis-query-data', 'data'),
+    prevent_initial_call=True
+)
+def persist_aggregations_to_query(aggregations, query_data):
+    if not query_data:
+        query_data = {}
+
+    query_data['aggregations'] = aggregations if aggregations else []
+    return query_data
+
 # Execute query
 @callback(
     [Output('custom-analysis-results', 'data'),
@@ -1513,7 +1715,7 @@ def execute_query(n_clicks, selected_tables, schema, column_values, column_ids, 
     query_data = build_query_data_from_ui(selected_tables, schema, column_values, column_ids, alias_values, column_order)
 
     if persisted_query_data:
-        for key in ['joins', 'conditions', 'group_by', 'order_by', 'limit']:
+        for key in ['joins', 'conditions', 'group_by', 'order_by', 'limit', 'aggregations']:
             if key in persisted_query_data and persisted_query_data[key] is not None:
                 query_data[key] = persisted_query_data[key]
 
@@ -1590,6 +1792,7 @@ def build_query_data_from_ui(tables, schema, column_values=None, column_ids=None
         'conditions': [],
         'group_by': [],
         'order_by': [],
+        'aggregations': [],
         'limit': None
     }
 

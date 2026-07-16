@@ -13,6 +13,7 @@ import io
 import base64
 from dateutil.relativedelta import relativedelta
 from apps import cache_utils
+from apps import leengate_downloads
 
 # Function to get user-specific database engine
 def get_user_db_engine():
@@ -103,7 +104,7 @@ def get_company_info(engine):
     return default_info
 
 
-def build_logo_html(logo_path, height=60):
+def build_logo_html(logo_path, height=40):
     """Return base64 HTML image tag for the logo if available."""
     if not logo_path:
         return ''
@@ -247,7 +248,7 @@ def generate_pdf_download(df):
                 for col in headers:
                     if col in ('account_name', 'project_name'):
                         weights.append(2.0)
-                    elif col in ('status', 'stand_id', 'stand_size', 'months_behind'):
+                    elif col in ('instalment', 'status', 'stand_id', 'stand_size', 'months_behind', 'due_date'):
                         weights.append(1.0)
                     elif col in ('registration_date', 'contract_start_date', 'contract_end_date'):
                         weights.append(1.0)
@@ -271,7 +272,7 @@ def generate_pdf_download(df):
                     for i, cell in enumerate(row):
                         text = str(cell)
                         # detect totals row (account_name == 'Totals') and apply bold
-                        if str(row[0]).strip().lower() == 'totals' and headers[i] in ('account_name', 'amount_due', 'debtors_balance', 'account_balance', 'amount_paid'):
+                        if str(row[0]).strip().lower() == 'totals' and headers[i] in ('account_name', 'amount_due', 'debtors_balance', 'account_balance', 'amount_paid', 'deposit_paid', 'deposit_balance'):
                             row_cells.append(Paragraph(text, bold_small))
                         else:
                             row_cells.append(Paragraph(text, normal_small))
@@ -288,7 +289,7 @@ def generate_pdf_download(df):
                 ])
 
                 # Right-align numeric columns (include ageing columns)
-                numeric_cols = [i for i, c in enumerate(headers) if c in ('amount_due', 'debtors_balance', 'account_balance', 'amount_paid', 'bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30')]
+                numeric_cols = [i for i, c in enumerate(headers) if c in ('amount_due', 'debtors_balance', 'account_balance', 'amount_paid', 'deposit_paid', 'deposit_balance', 'bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30')]
                 for nc in numeric_cols:
                     tbl_style.add('ALIGN', (nc, 1), (nc, -1), 'RIGHT')
 
@@ -317,6 +318,8 @@ layout = html.Div([
     dcc.Download(id="debtors-pdf-download"),
     dcc.Download(id="ageing-csv-download"),
     dcc.Download(id="ageing-pdf-download"),
+    dcc.Download(id="leengate-spitzkop-csv-download"),
+    dcc.Download(id="leengate-stapleford-csv-download"),
     
     # Alert toast for clients behind
     dbc.Toast(
@@ -608,15 +611,118 @@ layout = html.Div([
                         ], className="fw-bold")
                     ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
                     dbc.CardBody([
-                        dcc.Loading(
-                            type="default",
-                            color="#0F3559",
-                            children=[dcc.Graph(id="amount-distribution-chart", style={"height": "350px"})],
-                            style={"height": "100%"}
-                        )
+                        dbc.Row([
+                            dbc.Col([
+                                dcc.Loading(
+                                    type="default",
+                                    color="#0F3559",
+                                    children=[dcc.Graph(id="amount-distribution-chart", style={"height": "350px"})],
+                                    style={"height": "100%"}
+                                )
+                            ], width=12, lg=6),
+                            dbc.Col([
+                                dcc.Loading(
+                                    type="default",
+                                    color="#0F3559",
+                                    children=[
+                                        dash_table.DataTable(
+                                            id="amount-distribution-table",
+                                            columns=[
+                                                {"name": "Status", "id": "status"},
+                                                {"name": "Count", "id": "count"},
+                                                {"name": "Percentage", "id": "percentage"}
+                                            ],
+                                            data=[],
+                                            style_table={"maxHeight": "350px", "overflowY": "auto"},
+                                            style_cell={"textAlign": "left", "padding": "8px", "fontSize": "0.85rem"},
+                                            style_header={"backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
+                                            style_data_conditional=[
+                                                {"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}
+                                            ]
+                                        )
+                                    ],
+                                    style={"height": "100%"}
+                                )
+                            ], width=12, lg=6)
+                        ])
                     ])
                 ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
             ], width=12, className="mb-4"),
+        ]),
+        
+        # Debtors List Card
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        html.Div([
+                            html.Span([
+                                html.I(className="fas fa-list me-2"),
+                                "Debtors List"
+                            ], className="fw-bold me-2"),
+                            html.Div([
+                                dbc.ButtonGroup([
+                                    html.A(
+                                        dbc.Button([html.I(className="fas fa-download me-1"), "CSV"], size="sm", color="primary", className="btn-sm"),
+                                        id="debtors-list-csv-btn",
+                                        href="",
+                                        download="debtors_list.csv",
+                                    ),
+                                ], size="sm"),
+                            ], className="ms-auto d-flex align-items-center")
+                        ], className="d-flex align-items-center w-100 justify-content-between")
+                    ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
+                    dbc.CardBody([
+                        dcc.Loading(
+                            type="default",
+                            color="#0F3559",
+                            children=[
+                                dash_table.DataTable(
+                                    id='debtors-list-table',
+                                    columns=[],
+                                    data=[],
+                                    virtualization=True,
+                                    fixed_rows={'headers': True},
+                                    style_table={
+                                        'maxHeight': '600px',
+                                        'overflowY': 'auto',
+                                        'overflowX': 'auto'
+                                    },
+                                    style_cell={
+                                        'textAlign': 'left',
+                                        'padding': '10px',
+                                        'backgroundColor': 'white',
+                                        'color': '#212529',
+                                        'fontSize': '0.9rem'
+                                    },
+                                    style_cell_conditional=[
+                                        {
+                                            'if': {'column_id': 'status'},
+                                            'maxWidth': '100px',
+                                            'whiteSpace': 'normal',
+                                        },
+                                    ],
+                                    style_header={
+                                        'backgroundColor': '#0F3559',
+                                        'color': 'white',
+                                        'fontWeight': 'bold',
+                                        'fontSize': '0.95rem',
+                                        'textAlign': 'left',
+                                        'padding': '12px 10px',
+                                        'borderRadius': '0px'
+                                    },
+                                    style_data_conditional=[
+                                        {
+                                            'if': {'row_index': 'odd'},
+                                            'backgroundColor': '#F8F9FA'
+                                        },
+                                    ],
+                                )
+                            ]
+                        )
+                    ], className="p-3")
+                ], className="mb-3")
+            ], width=12),
         ]),
         
         # Debtors Table Section
@@ -706,8 +812,8 @@ layout = html.Div([
                             ],
                             style={"height": "100%"}
                         )
-                    ], style={"padding": "0"})
-                ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
+                    ])
+                ], className="shadow-sm h-100 border", style={"display": "none"})
             ], width=12, className="mb-4")
         ]),
 
@@ -850,6 +956,94 @@ layout = html.Div([
             ], width=12, className="mb-4")
         ]),
 
+        # LEENGATE Mortgage Protection Submission Schedules
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        html.Div([
+                            html.Span([
+                                html.I(className="fas fa-calendar-alt me-2"),
+                                "MORTGAGE PROTECTION SUBMISSION SCHEDULES"
+                            ], className="fw-bold"),
+                            html.Div([
+                                dbc.ButtonGroup([
+                                    dbc.Button([html.I(className="fas fa-download me-1"), "SPITZKOP CSV"], id="leengate-spitzkop-csv-btn", color="primary", size="sm", className="btn-sm"),
+                                    dbc.Button([html.I(className="fas fa-download me-1"), "STAPLEFORD CSV"], id="leengate-stapleford-csv-btn", color="primary", size="sm", className="btn-sm")
+                                ], size="sm")
+                            ], className="ms-auto d-flex align-items-center")
+                        ], className="d-flex align-items-center w-100")
+                    ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
+                    dbc.CardBody([
+                        html.H6("Project SPITZKOP", className="fw-bold mb-3"),
+                        dash_table.DataTable(
+                            id="leengate-spitzkop-table",
+                            columns=[
+                                {"name": "Customer Name", "id": "customer_name"},
+                                {"name": "Phone Number", "id": "phonenumber"},
+                                {"name": "DOB", "id": "dob"},
+                                {"name": "ID Number", "id": "idnumber"},
+                                {"name": "Stand Number", "id": "stand_number"},
+                                {"name": "TOTAL PRICE", "id": "total_price"},
+                                {"name": "Price/ m2 USD", "id": "price_per_m2_usd"},
+                                {"name": "Size", "id": "size"},
+                                {"name": "Deposit Paid", "id": "deposit_paid"},
+                                {"name": "Assured Amount", "id": "assured_amount"},
+                                {"name": "Monthly Premium", "id": "monthly_premium"},
+                                {"name": "Annual Premium", "id": "annual_premium"},
+                            ],
+                            data=[],
+                            virtualization=True,
+                            fixed_rows={"headers": True},
+                            page_size=10,
+                            sort_action="native",
+                            filter_action="native",
+                            page_action="native",
+                            style_table={"maxHeight": "320px", "overflowY": "auto", "overflowX": "auto"},
+                            style_cell={"textAlign": "left", "padding": "8px", "backgroundColor": "white", "color": "#212529", "fontSize": "0.85rem", "minWidth": "120px", "whiteSpace": "normal", "height": "auto"},
+                            style_header={"backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
+                            style_data_conditional=[
+                                {"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}
+                            ],
+                            css=[{"selector": ".dash-table-container", "rule": "max-height: 320px;"}]
+                        ),
+                        html.H6("Project STAPLEFORD GARDENS", className="fw-bold mb-3 mt-4"),
+                        dash_table.DataTable(
+                            id="leengate-stapleford-table",
+                            columns=[
+                                {"name": "Customer Name", "id": "customer_name"},
+                                {"name": "Phone Number", "id": "phonenumber"},
+                                {"name": "DOB", "id": "dob"},
+                                {"name": "ID Number", "id": "idnumber"},
+                                {"name": "Stand Number", "id": "stand_number"},
+                                {"name": "TOTAL PRICE", "id": "total_price"},
+                                {"name": "Price/ m2 USD", "id": "price_per_m2_usd"},
+                                {"name": "Size", "id": "size"},
+                                {"name": "Deposit Paid", "id": "deposit_paid"},
+                                {"name": "Assured Amount", "id": "assured_amount"},
+                                {"name": "Monthly Premium", "id": "monthly_premium"},
+                                {"name": "Annual Premium", "id": "annual_premium"},
+                            ],
+                            data=[],
+                            virtualization=True,
+                            fixed_rows={"headers": True},
+                            page_size=10,
+                            sort_action="native",
+                            filter_action="native",
+                            page_action="native",
+                            style_table={"maxHeight": "320px", "overflowY": "auto", "overflowX": "auto"},
+                            style_cell={"textAlign": "left", "padding": "8px", "backgroundColor": "white", "color": "#212529", "fontSize": "0.85rem", "minWidth": "120px", "whiteSpace": "normal", "height": "auto"},
+                            style_header={"backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
+                            style_data_conditional=[
+                                {"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}
+                            ],
+                            css=[{"selector": ".dash-table-container", "rule": "max-height: 320px;"}]
+                        )
+                    ], style={"padding": "15px"})
+                ], className="shadow-sm h-100 border", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
+            ], width=12, className="mb-4")
+        ]),
+
     ], className="mt-1", fluid=True, style={"paddingTop": "20px"}),
 ])
 
@@ -873,6 +1067,7 @@ def toggle_debtors_filter(filter_data, is_open):
      Output("average-amount-due", "children"),
      Output("top-debtor", "children"),
      Output("amount-distribution-chart", "figure"),
+     Output("amount-distribution-table", "data"),
      Output("debtors-tables-container", "children"),
      Output("debtors-table", "columns"),
      Output("debtors-table", "data"),
@@ -948,32 +1143,41 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
         if not min_amount:
             min_amount = 0
         
-        # Optimized query with better indexing strategy - separate debtors from ageing for faster retrieval
+        # Optimized query - get latest record per customer_account_id based on due_date
         query = """
-        SELECT 
-            d.id,
-            d.debtors_balance,
-            d.amount_due,
-            d.account_balance,
-            d.amount_paid,
-            d.months_behind,
-            d.status,
-            d.project_id,
-            ca.customer_id,
-            ca.account_name,
-            ca.contract_start_date,
-            ca.contract_end_date,
-            ca.stand_id,
-            ca.stand_size,
-            ca.registration_date,
-            p.name AS project_name
-        FROM debtors d
-        INNER JOIN customer_accounts ca ON d.customer_account_id = ca.customer_id
-        LEFT JOIN projects p ON d.project_id = p.id
-        WHERE ca.registration_date >= %s 
-        AND ca.registration_date <= %s
-        AND d.amount_due >= %s
-        ORDER BY d.amount_due DESC
+        SELECT * FROM (
+            SELECT 
+                d.id,
+                d.customer_account_id,
+                COALESCE(d.instalment, '') AS instalment,
+                COALESCE(d.amount_paid, 0) AS amount_paid,
+                COALESCE(d.months_behind, 0) AS months_behind,
+                COALESCE(d.deposit_paid, 0) AS deposit_paid,
+                COALESCE(d.deposit_balance, 0) AS deposit_balance,
+                COALESCE(d.amount_due, 0) AS amount_due,
+                COALESCE(d.status, '') AS status,
+                COALESCE(d.debtors_balance, 0) AS debtors_balance,
+                d.due_date,
+                ca.customer_id,
+                ca.account_name,
+                ca.contract_start_date,
+                ca.contract_end_date,
+                ca.stand_id,
+                ca.stand_size,
+                ca.registration_date,
+                COALESCE(ca.account_number, '') AS account_number,
+                p.name AS project_name,
+                ROW_NUMBER() OVER (PARTITION BY d.customer_account_id ORDER BY d.due_date DESC) as rn
+            FROM debtors d
+            INNER JOIN customer_accounts ca ON d.customer_account_id = ca.id
+            LEFT JOIN projects p ON d.project_id = p.id
+            WHERE ca.registration_date >= %s 
+            AND ca.registration_date <= %s
+            AND d.amount_due >= %s
+            AND ca.account_number NOT LIKE '%%_void%%'
+        ) ranked
+        WHERE rn = 1
+        ORDER BY amount_due DESC
         """
         
         # Determine cache key strategy - use longer timeout for base debtors data
@@ -983,8 +1187,9 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
         except Exception:
             is_default_params = False
 
-        # Use longer cache timeout (1800s = 30min) for default params to avoid frequent DB hits
-        cache_timeout = 1800 if is_default_params else 900
+        # Use longer cache timeout (2400s = 40min) for default params to avoid frequent DB hits
+        # Use shorter timeout (600s = 10min) for filtered params
+        cache_timeout = 2400 if is_default_params else 600
         cache_key = f'debtors_base_{start_date}_{end_date}_{min_amount}' if user_id else None
         df = cache_utils.cached_read_sql(session.get('user_id'), engine, query, params=(start_date, end_date, min_amount), cache_key=cache_key, timeout=cache_timeout)
 
@@ -996,8 +1201,9 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             if 'customer_id' in df.columns and not df.empty:
                 ids = list(pd.unique(df['customer_id'].dropna()))
                 if ids:
-                    # Use optimized batch ageing fetch with longer timeout
-                    ageing_df = cache_utils.cached_batch_ageing_fetch(session.get('user_id'), engine, ids, timeout=2400)
+                    # Use optimized batch ageing fetch with longer timeout (2 hours for base data)
+                    ageing_timeout = 7200 if is_default_params else 1800
+                    ageing_df = cache_utils.cached_batch_ageing_fetch(session.get('user_id'), engine, ids, timeout=ageing_timeout)
                     
                     if not ageing_df.empty:
                         # Ensure ageing values are numeric
@@ -1032,13 +1238,17 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                 if col not in df.columns:
                     df[col] = 0
 
-        # Build project options from returned data (for the project filter)
+        # Use cached project options instead of extracting from data each time (faster)
         try:
-            proj_names = df['project_name'].fillna('Unknown').unique().tolist() if 'project_name' in df.columns else []
-            proj_names = sorted([p for p in proj_names if p is not None])
-            project_options = [{'label': 'All', 'value': 'All'}] + [{'label': p, 'value': p} for p in proj_names]
+            project_options = cache_utils.get_project_options(session.get('user_id'), engine, timeout=7200)
         except Exception:
-            project_options = [{'label': 'All', 'value': 'All'}]
+            # Fallback: build from data if cache lookup fails
+            try:
+                proj_names = df['project_name'].fillna('Unknown').unique().tolist() if 'project_name' in df.columns else []
+                proj_names = sorted([p for p in proj_names if p is not None])
+                project_options = [{'label': 'All', 'value': 'All'}] + [{'label': p, 'value': p} for p in proj_names]
+            except Exception:
+                project_options = [{'label': 'All', 'value': 'All'}]
 
         # Apply project filter if selected
         if project_filter and project_filter != 'All' and 'project_name' in df.columns:
@@ -1059,13 +1269,6 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                     pass
         # When 'All' is selected, no filtering is applied; all debtors and their full balance data are shown
 
-        # Remove duplicate records where stand_id and account_name are the same
-        if 'stand_id' in df.columns and 'account_name' in df.columns:
-            try:
-                df = df.drop_duplicates(subset=['stand_id', 'account_name'], keep='first').reset_index(drop=True)
-            except Exception:
-                pass
-        
         if df.empty:
             # Return empty values
             empty_fig = go.Figure()
@@ -1102,15 +1305,47 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             font=dict(size=11)
         )
         
-        # Prepare table data with formatted values
+        # Create status distribution table data
+        status_distribution_table = []
+        total_count = sum(status_values)
+        for label, count in zip(status_labels, status_values):
+            percentage = (count / total_count * 100) if total_count > 0 else 0
+            status_distribution_table.append({
+                'status': label,
+                'count': count,
+                'percentage': f"{percentage:.1f}%"
+            })
+        status_table_data = status_distribution_table
         df_table = df.copy()
-        
+
+        # Reduce multiple rows per customer account to a single row per account
+        # Keep the row with the latest `due_date` for each `customer_account_id` to avoid repeating
+        # Fallback to other id-like columns if `customer_account_id` is not present
+        id_col = None
+        for candidate in ('customer_account_id', 'account_id', 'account_number'):
+            if candidate in df_table.columns:
+                id_col = candidate
+                break
+
+        if id_col:
+            if 'due_date' in df_table.columns:
+                try:
+                    df_table['_due_date_dt'] = pd.to_datetime(df_table['due_date'], errors='coerce')
+                    df_table = df_table.sort_values([id_col, '_due_date_dt'], ascending=[True, False])
+                    df_table = df_table.drop_duplicates(subset=[id_col], keep='first').copy()
+                    df_table.drop(columns=['_due_date_dt'], inplace=True, errors='ignore')
+                except Exception:
+                    # If parsing/sorting fails, fall back to last occurrence per id
+                    df_table = df_table.drop_duplicates(subset=[id_col], keep='last').copy()
+            else:
+                df_table = df_table.drop_duplicates(subset=[id_col], keep='last').copy()
+
         # First, ensure all ageing columns are numeric before formatting
         ageing_cols = ['bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30']
         for col in ageing_cols:
             if col in df_table.columns:
                 df_table[col] = pd.to_numeric(df_table[col], errors='coerce').fillna(0)
-        
+
         # Format numeric and date columns when present
         if 'amount_due' in df_table.columns:
             df_table['amount_due'] = df_table['amount_due'].apply(lambda x: f"${x:,.2f}")
@@ -1120,6 +1355,15 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             df_table['account_balance'] = df_table['account_balance'].apply(lambda x: f"${x:,.2f}")
         if 'amount_paid' in df_table.columns:
             df_table['amount_paid'] = df_table['amount_paid'].apply(lambda x: f"${x:,.2f}")
+        if 'deposit_paid' in df_table.columns:
+            df_table['deposit_paid'] = df_table['deposit_paid'].apply(lambda x: f"${x:,.2f}")
+        if 'deposit_balance' in df_table.columns:
+            df_table['deposit_balance'] = df_table['deposit_balance'].apply(lambda x: f"${x:,.2f}")
+        if 'created_at' in df_table.columns:
+            df_table['created_at'] = pd.to_datetime(df_table['created_at'], errors='coerce').dt.strftime('%Y-%m-%d')
+        if 'due_date' in df_table.columns:
+            # keep a formatted due_date string for display after dedup
+            df_table['due_date'] = pd.to_datetime(df_table['due_date'], errors='coerce').dt.strftime('%Y-%m-%d')
 
         # Format ageing analysis balance columns
         for col in ageing_cols:
@@ -1132,25 +1376,45 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             df_table['contract_start_date'] = pd.to_datetime(df_table['contract_start_date']).dt.strftime('%Y-%m-%d')
         if 'contract_end_date' in df_table.columns:
             df_table['contract_end_date'] = pd.to_datetime(df_table['contract_end_date']).dt.strftime('%Y-%m-%d')
-        
-        # Select only the requested columns for display (including project)
+
+        # Build the debtors details table with the requested fields, selecting
+        # one row per customer account (latest due_date already applied above).
         display_columns = [
-            'account_name', 'stand_id', 'project_name', 'months_behind', 'status', 'amount_due', 'debtors_balance'
+            'customer_account_id', 'deposit_paid', 'amount_due', 'debtors_balance',
+            'amount_paid', 'instalment', 'due_date', 'months_behind', 'status'
         ]
+        # Fallback: if `customer_account_id` isn't present, allow `account_number` or `account_id`
+        if 'customer_account_id' not in df_table.columns:
+            for alt in ('account_number', 'account_id'):
+                if alt in df_table.columns:
+                    display_columns[0] = alt
+                    break
+
         display_columns = [col for col in display_columns if col in df_table.columns]
-        
         df_display = df_table[display_columns].copy()
 
         # Compute totals BEFORE formatting - use original df for raw numeric values
         try:
             sum_amount_due = df['amount_due'].sum() if 'amount_due' in df.columns else 0
             sum_debtors_balance = df['debtors_balance'].sum() if 'debtors_balance' in df.columns else 0
+            sum_amount_paid = df['amount_paid'].sum() if 'amount_paid' in df.columns else 0
+            sum_deposit_paid = df['deposit_paid'].sum() if 'deposit_paid' in df.columns else 0
+            sum_deposit_balance = df['deposit_balance'].sum() if 'deposit_balance' in df.columns else 0
 
             totals_row = {col: '' for col in display_columns}
-            if 'account_name' in totals_row:
-                totals_row['account_name'] = 'Totals'
+            # Label totals using whichever name is available
+            if 'customer_account_id' in totals_row:
+                totals_row['customer_account_id'] = 'Totals'
+            elif 'account_number' in totals_row:
+                totals_row['account_number'] = 'Totals'
             if 'amount_due' in totals_row:
                 totals_row['amount_due'] = f"${sum_amount_due:,.2f}"
+            if 'amount_paid' in totals_row:
+                totals_row['amount_paid'] = f"${sum_amount_paid:,.2f}"
+            if 'deposit_paid' in totals_row:
+                totals_row['deposit_paid'] = f"${sum_deposit_paid:,.2f}"
+            if 'deposit_balance' in totals_row:
+                totals_row['deposit_balance'] = f"${sum_deposit_balance:,.2f}"
             if 'debtors_balance' in totals_row:
                 totals_row['debtors_balance'] = f"${sum_debtors_balance:,.2f}"
 
@@ -1159,15 +1423,21 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             print(f"Error computing totals: {e}")
             pass
         
-        # Create column definitions for DataTable
+        # Create column definitions for DataTable (updated with new fields)
         columns = [
             {"name": "Debtor Name", "id": "account_name"},
             {"name": "Stand ID", "id": "stand_id"},
+            {"name": "Account Number", "id": "account_number"},
             {"name": "Project", "id": "project_name"},
+            {"name": "Instalment", "id": "instalment"},
             {"name": "Months Behind", "id": "months_behind"},
             {"name": "Status", "id": "status"},
             {"name": "Amount Due", "id": "amount_due"},
+            {"name": "Amount Paid", "id": "amount_paid"},
+            {"name": "Deposit Paid", "id": "deposit_paid"},
+            {"name": "Deposit Balance", "id": "deposit_balance"},
             {"name": "Debtor Balance", "id": "debtors_balance"},
+            {"name": "Due Date", "id": "due_date"},
         ]
 
         # No per-bucket split here — show filtered dataset in the single table.
@@ -1242,11 +1512,12 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                 LEFT JOIN customer_accounts ca ON aa.customer_account_id = ca.id
                 LEFT JOIN projects p ON aa.project_id = p.id
                 LEFT JOIN debtors d ON d.customer_account_id = ca.customer_id
-                WHERE aa.debtors_balance != 0 AND aa.debtors_balance IS NOT NULL
+                WHERE aa.debtors_balance IS NOT NULL
 
                 ORDER BY aa.debtors_balance DESC
                 """
-                    ageing_df = cache_utils.cached_read_sql(session.get('user_id'), engine, ageing_query, cache_key='ageing_analyses_default')
+                    # Use longer cache timeout (2 hours) for ageing analyses since it rarely changes
+                    ageing_df = cache_utils.cached_read_sql(session.get('user_id'), engine, ageing_query, cache_key='ageing_analyses_default', timeout=7200)
 
                 if not ageing_df.empty:
                     ageing_cols = ['bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30']
@@ -1358,6 +1629,7 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             f"${average_amount_due:,.2f}",
             f"{top_debtor_name} (${top_debtor_amount:,.2f})",
             amount_fig,
+            status_table_data,
             container_children,
             columns_for_table,
             data_for_table,
@@ -1368,18 +1640,296 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
             project_filter if project_filter else 'All',
             ageing_columns,
             ageing_data,
-            alert_content
-        , new_view_store]
+            alert_content,
+            new_view_store]
         
     except Exception as e:
         print(f"Error updating debtors data: {e}")
         empty_fig = go.Figure()
         empty_fig.update_layout(title=f"Error: {str(e)}")
-        return ["0", "$0.00", "$0.00", "N/A", empty_fig, [], [], [], {}, "", "", [{'label':'All','value':'All'}], 'All', [], [], new_view_store]
+        empty_alert = html.Div([html.P("Error loading data", className="mb-0")])
+        return ["0", "$0.00", "$0.00", "N/A", empty_fig, [], [], [], [], {}, "", "", [{'label':'All','value':'All'}], 'All', [], [], empty_alert, new_view_store]
     finally:
         if engine:
             engine.dispose()
 
+# LEENGATE Mortgage Protection Submission Tables
+@callback(
+    [Output("debtors-list-table", "columns"),
+     Output("debtors-list-table", "data"),
+     Output("debtors-list-csv-btn", "href")],
+    [Input("debtors-refresh-btn", "n_clicks"),
+     Input("debtors-start-date", "date"),
+     Input("debtors-end-date", "date"),
+     Input("debtors-min-amount", "value"),
+     Input("debtors-project-filter", "value"),
+     Input("debtors-balance-filter", "value"),
+     Input("debtors-preload-store", "data")],
+    prevent_initial_call=False
+)
+def update_debtors_list_table(n_clicks, start_date, end_date, min_amount, project_filter, balance_filter, preload_data):
+
+    engine = get_user_db_engine()
+    if not engine:
+        return [], [], ""
+    
+    try:
+        # Convert dates to proper format
+        if not start_date:
+            start_date = datetime.datetime(1900, 1, 1).strftime('%Y-%m-%d')
+        else:
+            start_date = pd.to_datetime(start_date).strftime('%Y-%m-%d') if isinstance(start_date, str) else start_date.strftime('%Y-%m-%d') if hasattr(start_date, 'strftime') else start_date
+        if not end_date:
+            end_date = datetime.datetime.now().strftime('%Y-%m-%d')
+        else:
+            end_date = pd.to_datetime(end_date).strftime('%Y-%m-%d') if isinstance(end_date, str) else end_date.strftime('%Y-%m-%d') if hasattr(end_date, 'strftime') else end_date
+        if not min_amount:
+            min_amount = 0
+        
+        # Query to get latest record per customer_account_id
+        query = """
+        SELECT * FROM (
+            SELECT 
+                d.id,
+                d.customer_account_id,
+                ca.account_name,
+                ca.stand_id,
+                COALESCE(ca.account_number, '') AS account_number,
+                p.name AS project_name,
+                COALESCE(d.amount_due, 0) AS amount_due,
+                COALESCE(d.amount_paid, 0) AS amount_paid,
+                COALESCE(d.deposit_paid, 0) AS deposit_paid,
+                COALESCE(d.debtors_balance, 0) AS debtors_balance,
+                COALESCE(d.status, '') AS status,
+                COALESCE(d.instalment, '') AS instalment,
+                COALESCE(d.months_behind, 0) AS months_behind,
+                d.due_date,
+                ROW_NUMBER() OVER (PARTITION BY d.customer_account_id ORDER BY d.due_date DESC) as rn
+            FROM debtors d
+            INNER JOIN customer_accounts ca ON d.customer_account_id = ca.id
+            LEFT JOIN projects p ON d.project_id = p.id
+            WHERE ca.registration_date >= %s 
+            AND ca.registration_date <= %s
+            AND d.amount_due >= %s
+            AND ca.account_number NOT LIKE '%%_void%%'
+        ) ranked
+        WHERE rn = 1
+        ORDER BY amount_due DESC
+        """
+        
+        user_id = session.get('user_id')
+        try:
+            is_default_params = (str(start_date).startswith('1900') or start_date in (None, '')) and (min_amount == 0) and (not project_filter or project_filter == 'All') and (not balance_filter or balance_filter == 'All')
+        except Exception:
+            is_default_params = False
+        
+        cache_timeout = 2400 if is_default_params else 600
+        cache_key = f'debtors_list_{start_date}_{end_date}_{min_amount}' if user_id else None
+        df = cache_utils.cached_read_sql(user_id, engine, query, params=(start_date, end_date, min_amount), cache_key=cache_key, timeout=cache_timeout)
+        
+        if df.empty:
+            return [], [], ""
+        
+        # Apply project filter if selected
+        if project_filter and project_filter != 'All' and 'project_name' in df.columns:
+            try:
+                df = df[df['project_name'] == project_filter].reset_index(drop=True)
+            except Exception:
+                pass
+        
+        # Apply balance bucket filter from ageing_analyses (if selected)
+        if balance_filter and balance_filter != 'All':
+            bal_col = balance_filter
+            if bal_col in df.columns:
+                try:
+                    df = df[[col for col in df.columns if col not in ['bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30']]].copy()
+                except Exception:
+                    pass
+        
+        if df.empty:
+            return [], [], ""
+        
+        # Select display columns
+        display_columns = [
+            'account_name', 'account_number', 'project_name', 
+            'amount_due', 'amount_paid', 'deposit_paid', 'debtors_balance',
+            'status', 'instalment', 'months_behind', 'due_date'
+        ]
+        
+        display_columns = [col for col in display_columns if col in df.columns]
+        df_display = df[display_columns].copy()
+        
+        # Format numeric columns
+        for col in ['amount_due', 'amount_paid', 'deposit_paid', 'debtors_balance']:
+            if col in df_display.columns:
+                df_display[col] = pd.to_numeric(df_display[col], errors='coerce').fillna(0)
+                df_display[col] = df_display[col].apply(lambda x: f"${x:,.2f}")
+        
+        # Format date column
+        if 'due_date' in df_display.columns:
+            df_display['due_date'] = pd.to_datetime(df_display['due_date'], errors='coerce').dt.strftime('%Y-%m-%d')
+        
+        # Create columns definition
+        columns = [
+            {"name": "Debtor Name", "id": "account_name"},
+            {"name": "Stand Number", "id": "account_number"},
+            {"name": "Project", "id": "project_name"},
+            {"name": "Amount Due", "id": "amount_due"},
+            {"name": "Amount Paid", "id": "amount_paid"},
+            {"name": "Deposit Paid", "id": "deposit_paid"},
+            {"name": "Debtor Balance", "id": "debtors_balance"},
+            {"name": "Status", "id": "status"},
+            {"name": "Instalment", "id": "instalment"},
+            {"name": "Months Behind", "id": "months_behind"},
+            {"name": "Due Date", "id": "due_date"},
+        ]
+        
+        data = df_display.to_dict('records')
+        
+        # Generate CSV download link
+        csv_href = generate_csv_download(df_display) if len(df_display) > 0 else ""
+        
+        return columns, data, csv_href
+        
+    except Exception as e:
+        print(f"Error updating debtors list table: {e}")
+        return [], [], ""
+    finally:
+        if engine:
+            engine.dispose()
+
+
+# Helper function to safely format DOBs (handles comma-separated multiple DOBs)
+def format_dob_safe(val):
+    """Safely format DOB, handling comma-separated multiple DOBs for joint customers."""
+    if pd.isna(val) or str(val).strip() == '':
+        return ''
+    val_str = str(val).strip()
+    if ',' in val_str:
+        parts = []
+        for p in val_str.split(','):
+            p = p.strip()
+            if p:
+                try:
+                    parts.append(pd.to_datetime(p).strftime('%Y-%m-%d'))
+                except Exception:
+                    parts.append(p) # Fallback to original string if parsing fails
+        return ', '.join(parts)
+    else:
+        try:
+            return pd.to_datetime(val_str).strftime('%Y-%m-%d')
+        except Exception:
+            return val_str
+
+# LEENGATE Mortgage Protection Submission Tables
+@callback(
+    Output("leengate-spitzkop-table", "data"),
+    Output("leengate-stapleford-table", "data"),
+    Input("debtors-refresh-btn", "n_clicks"),
+    Input("debtors-preload-store", "data"),
+    prevent_initial_call=False
+)
+def update_leengate_mortgage_schedules(n_clicks, preload_data):
+    engine = get_user_db_engine()
+    if not engine:
+        return [], []
+    try:
+        # Updated Query: Added logic in the CASE statement to check for '&', ' AND ', or ' and '
+        query = text(
+            """
+            SELECT
+            c.customer_type_id ,
+            COALESCE(c.customer_name, '') AS customer_name,
+            COALESCE(c.mobile_1, '') AS phonenumber,
+            CASE
+                WHEN c.customer_name LIKE '%&%' OR c.customer_name LIKE '% AND %' OR c.customer_name LIKE '% and %' THEN COALESCE(ad.dobs, COALESCE(c.dob, ''))
+                WHEN c.customer_type_id = 2 THEN COALESCE(ad.dobs, '')
+                ELSE COALESCE(c.dob, '')
+            END AS dob,
+            COALESCE(c.idnumber, '') AS idnumber,
+            COALESCE(ca.account_number, '') AS stand_number,
+            COALESCE(ca.stand_value, 0) AS total_price,
+            COALESCE(ca.stand_value_psm, 0) AS price_per_m2_usd,
+            COALESCE(ca.stand_size, 0) AS size,
+            COALESCE(ca.total_deposit_paid, 0) AS deposit_paid,
+            COALESCE(ca.stand_value, 0) - COALESCE(ca.total_deposit_paid, 0) AS assured_amount,
+            COALESCE(p.name, '') AS project_name,
+            COALESCE(p.id, ca.project_id) AS project_id
+            FROM customer_accounts ca
+            LEFT JOIN customers c ON ca.customer_id = c.id
+            LEFT JOIN projects p ON ca.project_id = p.id
+            LEFT JOIN (
+                SELECT
+                    ca2a.customer_id,
+                    GROUP_CONCAT(ca2a.dob ORDER BY ca2a.dob SEPARATOR ',') AS dobs
+                FROM customer_additionals ca2a
+                WHERE ca2a.dob IS NOT NULL AND TRIM(CAST(ca2a.dob AS CHAR)) <> ''
+                GROUP BY ca2a.customer_id
+            ) ad ON ad.customer_id = ca.customer_id
+            WHERE COALESCE(p.id, ca.project_id) IN (4, 9)
+            AND COALESCE(ca.deleted, 0) = 0
+            """
+        )
+        
+        # Use longer cache timeout (10800s = 3 hours) for LEENGATE mortgage data
+        user_id = session.get('user_id')
+        cache_key = 'leengate_mortgage_schedules' if user_id else None
+        df = cache_utils.cached_read_sql(user_id, engine, query, cache_key=cache_key, timeout=10800)
+        
+        if df.empty:
+            return [], []
+            
+        df['phonenumber'] = df['phonenumber'].fillna('')
+        df['customer_name'] = df['customer_name'].fillna('')
+        
+        # Apply the safe DOB formatter instead of standard pd.to_datetime 
+        # so it doesn't break on comma-separated joint DOBs
+        df['dob'] = df['dob'].apply(format_dob_safe)
+        
+        df['idnumber'] = df['idnumber'].fillna('')
+        df['stand_number'] = df['stand_number'].fillna('')
+        
+        # Calculate premiums before formatting
+        df['assured_amount_numeric'] = pd.to_numeric(df['assured_amount'], errors='coerce').fillna(0.0)
+        df['monthly_premium'] = df['assured_amount_numeric'] * 0.0008
+        df['annual_premium'] = df['monthly_premium'] * 12
+        
+        for col in ['total_price', 'price_per_m2_usd', 'deposit_paid', 'assured_amount']:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0.0)
+                df[col] = df[col].apply(lambda x: f"${x:,.2f}")
+                
+        # Format premium columns
+        if 'monthly_premium' in df.columns:
+            df['monthly_premium'] = df['monthly_premium'].apply(lambda x: f"${x:,.2f}")
+        if 'annual_premium' in df.columns:
+            df['annual_premium'] = df['annual_premium'].apply(lambda x: f"${x:,.2f}")
+            
+        if 'size' in df.columns:
+            df['size'] = pd.to_numeric(df['size'], errors='coerce').fillna(0.0)
+            df['size'] = df['size'].apply(lambda x: f"{x:,.2f}")
+            
+        # Prefer splitting by project_id (4=Spitzkop, 9=Stapleford Gardens)
+        if 'project_id' in df.columns:
+            spitzkop_df = df[df['project_id'] == 4].copy()
+            stapleford_df = df[df['project_id'] == 9].copy()
+        else:
+            # Fallback to name-based matching if id not available
+            if 'project_name' in df.columns:
+                project_name_lower = df['project_name'].astype(str).str.strip().str.lower()
+                spitzkop_df = df[project_name_lower.str.contains('spitzkop', na=False)].copy()
+                stapleford_df = df[project_name_lower.str.contains('stapleford', na=False)].copy()
+            else:
+                spitzkop_df = df.iloc[0:0].copy()
+                stapleford_df = df.iloc[0:0].copy()
+                
+        return spitzkop_df.to_dict('records'), stapleford_df.to_dict('records')
+    except Exception as e:
+        print(f"Error updating LEENGATE mortgage schedules: {e}")
+        return [], []
+    finally:
+        if engine:
+            engine.dispose()
 # CSV Download callback
 @callback(
     Output("debtors-csv-download", "data"),
@@ -1503,7 +2053,7 @@ def download_pdf(n_clicks, store_data):
                 for col in headers:
                     if col in ('account_name', 'project_name'):
                         weights.append(2.0)
-                    elif col in ('status', 'stand_id', 'stand_size', 'months_behind'):
+                    elif col in ('instalment', 'status', 'stand_id', 'stand_size', 'months_behind', 'due_date'):
                         weights.append(1.0)
                     elif col in ('registration_date', 'contract_start_date', 'contract_end_date'):
                         weights.append(1.0)
@@ -1521,7 +2071,7 @@ def download_pdf(n_clicks, store_data):
                     row_cells = []
                     for i, cell in enumerate(row):
                         text = str(cell)
-                        if str(row[0]).strip().lower() == 'totals' and headers[i] in ('account_name', 'amount_due', 'debtors_balance', 'account_balance', 'amount_paid'):
+                        if str(row[0]).strip().lower() == 'totals' and headers[i] in ('account_name', 'amount_due', 'debtors_balance', 'account_balance', 'amount_paid', 'deposit_paid', 'deposit_balance'):
                             row_cells.append(Paragraph(text, bold_small))
                         else:
                             row_cells.append(Paragraph(text, normal_small))
@@ -1535,7 +2085,7 @@ def download_pdf(n_clicks, store_data):
                     ('GRID', (0, 0), (-1, -1), 0.25, colors.grey),
                     ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor('#f2f2f2')])
                 ])
-                numeric_cols = [i for i, c in enumerate(headers) if c in ('amount_due', 'debtors_balance', 'account_balance', 'amount_paid', 'bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30')]
+                numeric_cols = [i for i, c in enumerate(headers) if c in ('amount_due', 'debtors_balance', 'account_balance', 'amount_paid', 'deposit_paid', 'deposit_balance', 'bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30')]
                 for nc in numeric_cols:
                     tbl_style.add('ALIGN', (nc, 1), (nc, -1), 'RIGHT')
                 tbl.setStyle(tbl_style)
@@ -2412,11 +2962,3 @@ def update_ageing_summary(view_clicks, refresh_clicks):
             html.P(f"Error loading data: {str(e)}", className="text-danger")
         ])
         return {}, error_message, error_message, "", ""
-
-
-# ============================================================================
-# EXISTING HELPER FUNCTIONS AND CALLBACKS
-# ============================================================================
-
-
-

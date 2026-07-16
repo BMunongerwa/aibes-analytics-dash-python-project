@@ -154,3 +154,43 @@ def cached_batch_ageing_fetch(user_id, engine, customer_ids, timeout=2400):
     except Exception as e:
         print(f"Error in cached_batch_ageing_fetch: {e}")
         return pd.DataFrame()
+
+
+def get_project_options(user_id, engine, timeout=7200):
+    """Fetch and cache project options with long timeout (2 hours).
+    
+    Args:
+        user_id: User identifier for cache scoping
+        engine: Database engine connection
+        timeout: Cache timeout in seconds (default 7200 = 2 hours)
+    
+    Returns:
+        List of project option dicts with 'label' and 'value' keys
+    """
+    if user_id is None:
+        return [{'label': 'All', 'value': 'All'}]
+    
+    cache_key = 'project_options'
+    cached = get_cache(user_id, cache_key)
+    if cached is not None:
+        try:
+            return cached
+        except Exception:
+            pass
+    
+    try:
+        query = "SELECT DISTINCT name FROM projects WHERE deleted = 0 ORDER BY name"
+        df = pd.read_sql(query, engine)
+        
+        if df.empty:
+            project_options = [{'label': 'All', 'value': 'All'}]
+        else:
+            project_names = sorted([p for p in df['name'].unique() if p])
+            project_options = [{'label': 'All', 'value': 'All'}] + [{'label': p, 'value': p} for p in project_names]
+        
+        # Cache with long timeout
+        set_cache(user_id, cache_key, project_options, timeout=timeout)
+        return project_options
+    except Exception as e:
+        print(f"Error fetching project options: {e}")
+        return [{'label': 'All', 'value': 'All'}]
