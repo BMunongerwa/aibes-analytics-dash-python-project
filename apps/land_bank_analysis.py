@@ -341,6 +341,24 @@ layout = html.Div([
             ], width=12, lg=1, className="d-flex align-items-center justify-content-center"),
 
         ]),
+
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dash_table.DataTable(
+                        id= 'stands-details',
+                        columns=[],
+                        data=[],
+                        filter_action ="native",
+                        sort_action = "native",
+                        style_table= {'overflowX': 'auto'},
+                        style_cell={'textAlign': 'left', 'padding': '10px'},
+                        style_header={'fontWeight':'bold'}
+                    )
+                ])
+            ])
+
+        ]),
         
         # Composite Stands Chart: Available / Reserved / Sold
         dbc.Row([

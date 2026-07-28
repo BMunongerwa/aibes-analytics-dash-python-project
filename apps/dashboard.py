@@ -372,15 +372,16 @@ layout = html.Div([
                                                 options=[
                                                     {"label": "Today", "value": "daily"},
                                                     {"label": "Last 7 Days", "value": "weekly"},
-                                                    {"label": "This Year", "value": "yearly"},
-                                                    {"label": "All Time", "value": "alltime"},
-                                                ] + ([{"label": "Forecast", "value": "forecast"}] if ML_AVAILABLE else []),
-                                                value="alltime",
-                                                inline=True,
-                                                className="modern-radio-group",
-                                                inputClassName="me-1",
-                                                labelClassName="d-inline-block me-2 mb-1"
-                                            )
+                                                                                                {"label": "This Month", "value": "monthly"},
+                                                                                                {"label": "This Year", "value": "yearly"},
+                                                                                                {"label": "All Time", "value": "alltime"},
+                                                                                            ] + ([{"label": "Forecast", "value": "forecast"}] if ML_AVAILABLE else []),
+                                                                                            value="yearly",
+                                                                                            inline=True,
+                                                                                            className="modern-radio-group",
+                                                                                            inputClassName="me-1",
+                                                                                            labelClassName="d-inline-block me-2 mb-1"
+                                                                                        )
                                         ], style={"flex": "1"})
                                     ], width=12, lg=6, className="mb-3 mb-lg-0"),
                                     
@@ -578,13 +579,14 @@ layout = html.Div([
         style={
             "display": "none",
             "position": "fixed",
-            "top": "72px",
+            "top": "40px",
+            "bottom":"0px",
             "right": "0",
             "width": "25vw",
             "maxWidth": "360px",
             "minWidth": "280px",
             "height": "calc(100vh - 72px)",
-            "backgroundColor": "#e9edb4",
+            "backgroundColor": "#d6f3f5",
             "borderLeft": "1px solid #dee2e6",
             "boxShadow": "-4px 0 14px rgba(0,0,0,0.08)",
             "zIndex": "1050",
@@ -883,7 +885,7 @@ def toggle_dashboard_insights_panel(
             "width": "34rem",
             "maxWidth": "100%",
             "height": "calc(100vh - 72px)",
-            "backgroundColor": "#ffffff",
+            "backgroundColor": "#c5f6f8",
             "borderLeft": "1px solid #dee2e6",
             "boxShadow": "-4px 0 14px rgba(0,0,0,0.08)",
             "zIndex": "1050",
@@ -939,6 +941,12 @@ def update_stands_sold_graph_modal(n_clicks, time_filter, selected_year, table_d
             FROM customer_accounts ca
             WHERE YEAR(ca.registration_date) = {selected_year} AND ca.deleted = 0 AND ca.sale_type_id != 3
             """
+        elif time_filter == "monthly":
+            query = f"""
+            SELECT COUNT(*) AS total_sold, SUM(stand_value) AS total_value
+            FROM customer_accounts ca
+            WHERE DATE_FORMAT(ca.registration_date, '%%Y-%%m') = DATE_FORMAT(CURDATE(), '%%Y-%%m') AND ca.deleted = 0 AND ca.sale_type_id != 3
+            """
         elif time_filter == "weekly":
             query = f"""
             SELECT COUNT(*) AS total_sold, SUM(stand_value) AS total_value
@@ -957,14 +965,14 @@ def update_stands_sold_graph_modal(n_clicks, time_filter, selected_year, table_d
             FROM customer_accounts ca
             WHERE DATE(ca.registration_date) = CURDATE() AND ca.deleted = 0 AND ca.sale_type_id != 3
             """
-        
+
         df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         engine.dispose()
         
         total_sold = int(df.iloc[0]['total_sold']) if not df.empty else 0
         total_value = float(df.iloc[0]['total_value']) if not df.empty and df.iloc[0]['total_value'] else 0
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "monthly": "This Month", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         # Calculate average stand value
         avg_stand_value = (total_value / total_sold) if total_sold > 0 else 0
@@ -1053,6 +1061,17 @@ def update_deposits_graph_modal(n_clicks, time_filter, selected_year, table_data
             FROM customer_account_invoices
             WHERE YEAR(transaction_date) = {selected_year} AND description = 'Instalment' AND deleted = 0
             """
+        elif time_filter == "monthly":
+            deposit_query = f"""
+            SELECT SUM(amount) AS total_deposit
+            FROM customer_account_invoices
+            WHERE DATE_FORMAT(transaction_date, '%%Y-%%m') = DATE_FORMAT(CURDATE(), '%%Y-%%m') AND description = 'Deposit' AND deleted = 0
+            """
+            installment_query = f"""
+            SELECT SUM(amount) AS total_installment
+            FROM customer_account_invoices
+            WHERE DATE_FORMAT(transaction_date, '%%Y-%%m') = DATE_FORMAT(CURDATE(), '%%Y-%%m') AND description = 'Instalment' AND deleted = 0
+            """
         elif time_filter == "weekly":
             deposit_query = f"""
             SELECT SUM(amount) AS total_deposit
@@ -1095,7 +1114,7 @@ def update_deposits_graph_modal(n_clicks, time_filter, selected_year, table_data
         
         engine.dispose()
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "monthly": "This Month", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         total_collected = deposits + installments
         deposit_percent = (deposits / total_collected * 100) if total_collected > 0 else 0
@@ -1184,6 +1203,16 @@ def update_project_comparison_graph_modal(n_clicks, time_filter, selected_year, 
             ORDER BY stands_sold DESC
             LIMIT 5
             """
+        elif time_filter == "monthly":
+            query = f"""
+            SELECT p.name AS project_name, COUNT(*) AS stands_sold, SUM(ca.stand_value) AS total_value
+            FROM customer_accounts ca
+            JOIN Projects p ON ca.project_id = p.id
+            WHERE DATE_FORMAT(ca.registration_date, '%%Y-%%m') = DATE_FORMAT(CURDATE(), '%%Y-%%m') AND ca.deleted = 0 AND ca.sale_type_id != 3
+            GROUP BY p.name
+            ORDER BY stands_sold DESC
+            LIMIT 5
+            """
         elif time_filter == "weekly":
             query = f"""
             SELECT p.name AS project_name, COUNT(*) AS stands_sold, SUM(ca.stand_value) AS total_value
@@ -1218,7 +1247,7 @@ def update_project_comparison_graph_modal(n_clicks, time_filter, selected_year, 
         df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         engine.dispose()
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "monthly": "This Month", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         if df.empty:
             return html.P("No project data available for the selected period.")
@@ -1296,6 +1325,15 @@ def update_dashboard_agent_sales_graph_modal(n_clicks, time_filter, selected_yea
             ORDER BY total_value DESC
             LIMIT 5
             """
+        elif time_filter == "monthly":
+            query = f"""
+            SELECT ca.agent_name, COUNT(*) AS stands_sold, SUM(ca.stand_value) AS total_value
+            FROM customer_accounts ca
+            WHERE DATE_FORMAT(ca.registration_date, '%%Y-%%m') = DATE_FORMAT(CURDATE(), '%%Y-%%m') AND ca.deleted = 0 AND ca.sale_type_id != 3 AND ca.agent_name IS NOT NULL AND ca.agent_name != ''
+            GROUP BY ca.agent_name
+            ORDER BY total_value DESC
+            LIMIT 5
+            """
         elif time_filter == "weekly":
             query = f"""
             SELECT ca.agent_name, COUNT(*) AS stands_sold, SUM(ca.stand_value) AS total_value
@@ -1327,7 +1365,7 @@ def update_dashboard_agent_sales_graph_modal(n_clicks, time_filter, selected_yea
         df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         engine.dispose()
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "monthly": "This Month", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         if df.empty:
             return html.P("No agent sales data available for the selected period.")
@@ -1400,63 +1438,77 @@ def update_customer_account_status_graph_modal(n_clicks, time_filter, selected_y
             query = f"""
             SELECT 
                 CASE 
-                    WHEN account_status = 'active' THEN 'Active'
-                    WHEN account_status = 'inactive' THEN 'Inactive'
-                    WHEN account_status = 'suspended' THEN 'Suspended'
+                    WHEN status = 'ACTIVE' THEN 'ACTIVE'
+                    WHEN status = 'PAIDUP' THEN 'PAIDUP'
+                    WHEN status = 'TERMINATED' THEN 'TERMINATED'
                     ELSE 'Other'
                 END AS status,
                 COUNT(*) AS count
             FROM customer_accounts
             WHERE YEAR(registration_date) = {selected_year} AND deleted = 0
-            GROUP BY account_status
+            GROUP BY status
+            """
+        elif time_filter == "monthly":
+            query = f"""
+            SELECT 
+                CASE 
+                    WHEN status = 'ACTIVE' THEN 'ACTIVE'
+                    WHEN status = 'PAIDUP' THEN 'PAIDUP'
+                    WHEN status = 'TERMINATED' THEN 'TERMINATED'
+                    ELSE 'Other'
+                END AS status,
+                COUNT(*) AS count
+            FROM customer_accounts
+            WHERE DATE_FORMAT(registration_date, '%%Y-%%m') = DATE_FORMAT(CURDATE(), '%%Y-%%m') AND deleted = 0
+            GROUP BY status
             """
         elif time_filter == "weekly":
             query = f"""
             SELECT 
                 CASE 
-                    WHEN account_status = 'active' THEN 'Active'
-                    WHEN account_status = 'inactive' THEN 'Inactive'
-                    WHEN account_status = 'suspended' THEN 'Suspended'
+                    WHEN status = 'ACTIVE' THEN 'ACTIVE'
+                    WHEN status = 'PAIDUP' THEN 'PAIDUP'
+                    WHEN status = 'TERMINATED' THEN 'TERMINATED'
                     ELSE 'Other'
                 END AS status,
                 COUNT(*) AS count
             FROM customer_accounts
             WHERE registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND deleted = 0
-            GROUP BY account_status
+            GROUP BY status
             """
         elif time_filter == "alltime":
             query = f"""
             SELECT 
                 CASE 
-                    WHEN account_status = 'active' THEN 'Active'
-                    WHEN account_status = 'inactive' THEN 'Inactive'
-                    WHEN account_status = 'suspended' THEN 'Suspended'
+                    WHEN status = 'ACTIVE' THEN 'ACTIVE'
+                    WHEN status = 'PAIDUP' THEN 'PAIDUP'
+                    WHEN status = 'TERMINATED' THEN 'TERMINATED'
                     ELSE 'Other'
                 END AS status,
                 COUNT(*) AS count
             FROM customer_accounts
             WHERE deleted = 0
-            GROUP BY account_status
+            GROUP BY status
             """
         else:  # daily
             query = f"""
             SELECT 
                 CASE 
-                    WHEN account_status = 'active' THEN 'Active'
-                    WHEN account_status = 'inactive' THEN 'Inactive'
-                    WHEN account_status = 'suspended' THEN 'Suspended'
+                    WHEN status = 'ACTIVE' THEN 'ACTIVE'
+                    WHEN status = 'PAIDUP' THEN 'PAIDUP'
+                    WHEN status = 'TERMINATED' THEN 'TERMINATED'
                     ELSE 'Other'
                 END AS status,
                 COUNT(*) AS count
             FROM customer_accounts
             WHERE DATE(registration_date) = CURDATE() AND deleted = 0
-            GROUP BY account_status
+            GROUP BY status
             """
         
         df = cache_utils.cached_read_sql(session.get('user_id'), engine, query)
         engine.dispose()
         
-        time_period = {"daily": "Today", "weekly": "Last 7 Days", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
+        time_period = {"daily": "Today", "weekly": "Last 7 Days", "monthly": "This Month", "yearly": f"Year {selected_year}", "alltime": "All Time", "forecast": f"Forecast for {selected_year}"}.get(time_filter, time_filter)
         
         if df.empty:
             return html.P("No account status data available for the selected period.")
@@ -1476,15 +1528,15 @@ def update_customer_account_status_graph_modal(n_clicks, time_filter, selected_y
         
         # Generate recommendations
         recommendations = []
-        active_row = df[df['status'] == 'Active']
+        active_row = df[df['status'] == 'ACTIVE']
         if not active_row.empty:
             active_pct = (active_row.iloc[0]['count'] / total_accounts * 100) if total_accounts > 0 else 0
             if active_pct > 85:
                 recommendations.append("✅ Excellent account health with high active status.")
             elif active_pct < 70:
-                recommendations.append("⚠️ Many inactive accounts. Launch re-engagement campaign.")
+                recommendations.append("✅ PAIDUP accounts.")
         
-        suspended_row = df[df['status'] == 'Suspended']
+        suspended_row = df[df['status'] == 'TERMINATED']
         if not suspended_row.empty and suspended_row.iloc[0]['count'] > 0:
             recommendations.append(f"🔒 {int(suspended_row.iloc[0]['count'])} suspended accounts need review.")
         
@@ -1538,6 +1590,7 @@ def update_chart_title(time_filter, selected_year):
     title_map = {
         "daily": "Hourly Stands Sales Trend",
         "weekly": "Daily Stands Sales Trend (Last 7 Days)",
+        "monthly": "Daily Stands Sales Trend (This Month)",
         "yearly": f"Monthly Stands Sales Trend ({year})",
         "alltime": "All Time Stands Sales Trend (Year-over-Year)",
         "forecast": f"Monthly Forecast for {year}" if ML_AVAILABLE else f"Monthly Trend ({year})"
@@ -1875,6 +1928,9 @@ def render_deposits_content(view_type, time_filter, selected_year):
         elif time_filter == "weekly":
             date_condition = "registration_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
             transaction_date_condition = "transaction_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)"
+        elif time_filter == "monthly":
+            date_condition = "DATE_FORMAT(registration_date, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')"
+            transaction_date_condition = "DATE_FORMAT(transaction_date, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')"
         elif time_filter == "alltime":
             date_condition = "1=1"
             transaction_date_condition = "1=1"
@@ -2121,7 +2177,113 @@ def render_stands_content(view_type, time_filter, selected_year):
                 )
                 return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
                 
+        elif time_filter == "monthly":
+            # Daily breakdown for current month
+            trend_query = f"""
+            SELECT 
+                DAY(registration_date) AS day,
+                COUNT(customer_id) AS total_stands_sold,
+                SUM(stand_value) AS total_sales_value
+            FROM customer_accounts
+            WHERE DATE_FORMAT(registration_date, '%%Y-%%m') = DATE_FORMAT(CURDATE(), '%%Y-%%m') AND deleted = 0 AND sale_type_id != 3
+            GROUP BY DAY(registration_date)
+            ORDER BY day
+            """
+            trend_df = cache_utils.cached_read_sql(session.get('user_id'), engine, trend_query)
+            
+            # Ensure days 1..N present
+            current_day = datetime.datetime.now().day
+            all_days = pd.DataFrame({'day': range(1, current_day + 1)})
+            trend_df = all_days.merge(trend_df, on='day', how='left').fillna(0)
+            # For downstream compatibility use 'month' column name to represent the x-axis index
+            trend_df['month'] = trend_df['day']
+            
+            # Render monthly view (daily breakdown for current month)
+            if trend_df.empty:
+                if view_type == "table":
+                    return [html.Div("No data available", className="text-center p-3"), table_data_store]
+                fig = go.Figure()
+                fig.update_layout(
+                    title="No Data Available for This Month",
+                    height=250,
+                    margin=dict(l=40, r=20, t=40, b=40)
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+
+            # Prepare labels and rendering data
+            day_labels = [f"Day {int(d)}" for d in trend_df['day']]
+
+            if view_type == "table":
+                table_data = pd.DataFrame({
+                    'Day': trend_df['day'].astype(int),
+                    'Stands Sold': trend_df['total_stands_sold'].astype(int)
+                })
+                if 'total_sales_value' in trend_df.columns:
+                    table_data['Sales Value ($)'] = trend_df['total_sales_value'].apply(lambda x: f"${x:,.2f}" if pd.notnull(x) and x > 0 else "$0.00")
+                table_data_store = table_data.to_json(orient='split')
+                return [dash_table.DataTable(
+                    data=table_data.to_dict('records'),
+                    columns=[{"name": i, "id": i} for i in table_data.columns],
+                    style_table={'overflowX': 'auto'},
+                    style_cell={
+                        'textAlign': 'left',
+                        'padding': '10px',
+                        'fontSize': '14px'
+                    },
+                    style_header={
+                        'backgroundColor': '#0F3559',
+                        'color': 'white',
+                        'fontWeight': 'bold'
+                    },
+                    style_data_conditional=[
+                        {
+                            'if': {'row_index': 'odd'},
+                            'backgroundColor': 'rgb(248, 248, 248)'
+                        }
+                    ]
+                ), table_data_store]
+
+            elif view_type == "bar":
+                x_data = day_labels
+                y_data = trend_df['total_stands_sold'].tolist()
+                fig = go.Figure(data=[go.Bar(
+                    x=x_data,
+                    y=y_data,
+                    marker_color="#007bff",
+                    text=y_data,
+                    textposition='auto'
+                )])
+                fig.update_layout(
+                    xaxis_title='Day',
+                    yaxis_title='Stands Sold',
+                    height=250,
+                    margin=dict(l=40, r=20, t=40, b=40)
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+
+            else:
+                x_data = day_labels
+                y_data = trend_df['total_stands_sold'].tolist()
+                fig = go.Figure(data=[go.Scatter(
+                    x=x_data,
+                    y=y_data,
+                    mode='lines+markers',
+                    fill='tozeroy',
+                    name='Stands Sold',
+                    line=dict(color="#007bff", width=3),
+                    marker=dict(size=6)
+                )])
+                fig.update_layout(
+                    title="Daily Stands Sales Trend (This Month)",
+                    xaxis_title='Day',
+                    yaxis_title='Stands Sold',
+                    height=250,
+                    margin=dict(l=40, r=20, t=40, b=40)
+                )
+                return [dcc.Graph(figure=fig, config={'displayModeBar': False}), table_data_store]
+
         elif time_filter == "yearly" or time_filter == "forecast":
+
             # Updated query to include sales value
             trend_query = f"""
             SELECT 

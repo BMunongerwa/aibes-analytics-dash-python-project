@@ -65,7 +65,7 @@ class ReportGenerator:
         try:
             if not self.db_connection_string:
                 return {
-                    'company_name': 'AIBES Real Estate',
+                    'company_name': 'AIBES Analytics',
                     'logo_path': None
                 }
             
@@ -689,7 +689,7 @@ GROUP BY {phase_groupby}, p.name
                 autopct='%1.1f%%',
                 colors=colors_list,
                 startangle=90,
-                explode=[0.05] * len(customer_df)  # Slightly explode all slices
+                explode=[0.15] * len(customer_df)  # Slightly explode all slices
             )
             
             # Style the text

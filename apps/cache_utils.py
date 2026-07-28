@@ -179,15 +179,31 @@ def get_project_options(user_id, engine, timeout=7200):
             pass
     
     try:
-        query = "SELECT DISTINCT name FROM projects WHERE deleted = 0 ORDER BY name"
-        df = pd.read_sql(query, engine)
-        
+        fallback_error = None
+        for query in [
+            "SELECT DISTINCT name FROM projects ORDER BY name",
+            "SELECT DISTINCT name FROM Projects ORDER BY name",
+            "SELECT DISTINCT name FROM projects WHERE deleted = 0 ORDER BY name",
+            "SELECT DISTINCT name FROM Projects WHERE deleted = 0 ORDER BY name",
+        ]:
+            try:
+                df = pd.read_sql(query, engine)
+                break
+            except Exception as exc:
+                fallback_error = exc
+                if "Unknown column 'deleted'" not in str(exc) and "Unknown column 'is_deleted'" not in str(exc):
+                    raise
+        else:
+            if fallback_error is not None:
+                raise fallback_error
+            df = pd.DataFrame(columns=['name'])
+
         if df.empty:
             project_options = [{'label': 'All', 'value': 'All'}]
         else:
             project_names = sorted([p for p in df['name'].unique() if p])
             project_options = [{'label': 'All', 'value': 'All'}] + [{'label': p, 'value': p} for p in project_names]
-        
+
         # Cache with long timeout
         set_cache(user_id, cache_key, project_options, timeout=timeout)
         return project_options

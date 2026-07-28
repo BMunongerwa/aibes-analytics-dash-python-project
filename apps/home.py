@@ -5,55 +5,77 @@ from flask import session
 
 layout = html.Div([  
     html.Div([
-        dbc.Container([
-            dbc.Row([
-                dbc.Col([
-                    html.H1([
-                        html.Span("Welcome to ", style={"color": "#ffffff"}),
-                        html.Span("AIBES ANALYTICS", style={"color": "#0defdc"})
-                    ], className="display-4 fw-bold mb-4"),
-                    html.P([
-                        "Your comprehensive solution for real estate data analysis, ",
-                        "land bank management, and business intelligence reporting."
-                    ], className="lead mb-4", style={"color": "rgba(255, 255, 255, 0.9)"}),
-                    dbc.Button([
-                        "Get Started",
-                        html.I(className="fas fa-arrow-right ms-2")
-                    ], 
-                    href="/apps/dashboard", 
-                    size="lg", 
-                    className="me-3 mb-3"),
-                    dbc.Button([
-                        "Connect Database",
-                        html.I(className="fas fa-database ms-2")
-                    ], 
-                    href="/apps/db_connection", 
-                    size="lg", 
-                    className="mb-3"),
+        html.Video(
+            src="/assets/background.mp4",
+            autoPlay=True,
+            loop=True,
+            muted=True,
+            style={
+                "position": "absolute",
+                "top": 0,
+                "left": 0,
+                "width": "100%",
+                "height": "100%",
+                "objectFit": "cover",
+                "zIndex": 0,
+                "pointerEvents": "none"
+            }
+        ),
+        html.Div(style={
+            "position": "absolute",
+            "top": 0,
+            "left": 0,
+            "width": "100%",
+            "height": "100%",
+            "backgroundColor": "rgba(0, 0, 0, 0.4)",
+            "zIndex": 1
+        }),
+        html.Div([
+            dbc.Container([
+                dbc.Row([
+                    dbc.Col([
+                        html.H1([
+                            html.Span("Welcome to ", style={"color": "#ffffff"}),
+                            html.Span("AIBES ANALYTICS", style={"color": "#0defdc"})
+                        ], className="display-4 fw-bold mb-4"),
+                        html.P([
+                            "Your comprehensive solution for real estate data analysis, ",
+                            "land bank management, and business intelligence reporting."
+                        ], className="lead mb-4", style={"color": "rgba(255, 255, 255, 0.9)"}),
+                        dbc.Button([
+                            "Get Started",
+                            html.I(className="fas fa-arrow-right ms-2")
+                        ], 
+                        href="/apps/dashboard", 
+                        size="lg", 
+                        className="me-3 mb-3"),
+                        dbc.Button([
+                            "Connect Database",
+                            html.I(className="fas fa-database ms-2")
+                        ], 
+                        href="/apps/db_connection", 
+                        size="lg", 
+                        className="mb-3"),
 
-                ], md=8),
-                dbc.Col([
-                    html.Div([
-                        html.I(className="fas fa-chart-line", style={
-                            "fontSize": "10rem", 
-                            "color": "#ffffff", 
-                            "opacity": "0.3"
-                        })
-                    ], className="text-end")
-                ], md=4, className="d-none d-md-block")
-            ], className="py-4 align-items-center")
-        ], fluid=True, className="mt-0")
+                    ], md=8),
+                    dbc.Col([
+                        html.Div([
+                            html.I(className="fas fa-chart-line", style={
+                                "fontSize": "10rem", 
+                                "color": "#ffffff", 
+                                "opacity": "0.3"
+                            })
+                        ], className="text-end")
+                    ], md=4, className="d-none d-md-block")
+                ], className="py-4 align-items-center")
+            ], fluid=True, className="mt-0")
+        ], style={"position": "relative", "zIndex": 2, "width": "100%"})
     ], style={
-        "backgroundImage": "url('/assets/backimage.png')",
-        "backgroundSize": "cover",
-        "backgroundPosition": "center",
-        "backgroundRepeat": "no-repeat",
+        "position": "relative",
+        "overflow": "hidden",
         "minHeight": "700px",
         "display": "flex",
-        "alignItems": "center",
-        "position": "relative",
-        "backgroundColor": "rgba(0, 0, 0, 0.4)",
-        "backgroundBlendMode": "overlay"
+        "alignItems": "center"
     }),
     
     # Features Section

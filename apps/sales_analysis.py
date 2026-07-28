@@ -601,7 +601,7 @@ def toggle_sales_insights_panel(
         panel_style = {
             "display": "none",
             "position": "fixed",
-            "top": "72px",
+            "top": "40px",
             "right": "0",
             "width": "25vw",
             "maxWidth": "360px",
@@ -2957,7 +2957,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 name='Actual Sales ($)',
                 x=merged_df['project_name'],
                 y=merged_df['total_sales'],
-                marker_color='#28a745',
+                marker_color="#3291f7",
                 text=[f"${float(sales):,.0f}" for sales in merged_df['total_sales']],
                 textposition='auto'
             ))
@@ -2968,7 +2968,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                     name='Sales Target ($)',
                     x=merged_df['project_name'],
                     y=merged_df['sales_target'],
-                    marker_color='#ffc107',
+                    marker_color="#f7ad0e",
                     text=[f"${float(target):,.0f}" if pd.notnull(target) else "No Target" for target in merged_df['sales_target']],
                     textposition='auto'
                 ))
@@ -3096,7 +3096,7 @@ def update_sales_analysis(n_clicks, selected_year, selected_month, selected_week
                 collections_fig.add_trace(go.Bar(
                     x=x_labels,
                     y=collections_df['total_collected'],
-                    marker_color='#007bff',
+                    marker_color="#0fb7c6",
                     text=[f"${float(amt):,.0f}" for amt in collections_df['total_collected']],
                     textposition='auto',
                     hovertemplate='<b>%{x}</b><br>Amount Collected: $%{y:,.2f}<extra></extra>'

@@ -27,6 +27,68 @@ def get_user_db_engine():
     return None
 
 
+def get_week_bounds(selected_date=None):
+    """Return the Monday-Sunday week bounds for a selected date."""
+    if selected_date is None:
+        selected_date = datetime.date.today()
+
+    if isinstance(selected_date, str):
+        try:
+            selected_date = datetime.datetime.fromisoformat(selected_date).date()
+        except ValueError:
+            try:
+                selected_date = datetime.datetime.strptime(selected_date, "%Y-%m-%d").date()
+            except ValueError:
+                selected_date = datetime.date.today()
+    elif isinstance(selected_date, datetime.datetime):
+        selected_date = selected_date.date()
+    elif not isinstance(selected_date, datetime.date):
+        selected_date = datetime.date.today()
+
+    start_of_week = selected_date - datetime.timedelta(days=selected_date.weekday())
+    end_of_week = start_of_week + datetime.timedelta(days=6)
+    return start_of_week, end_of_week
+
+
+def parse_date_value(value):
+    """Safely parse date-like values without relying on pandas nanosecond datetime."""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return None
+    if isinstance(value, pd.Timestamp):
+        return value.to_pydatetime().date()
+    if isinstance(value, datetime.datetime):
+        return value.date()
+    if isinstance(value, datetime.date):
+        return value
+    if isinstance(value, (int, float)):
+        try:
+            return datetime.datetime.fromtimestamp(int(value)).date()
+        except (OverflowError, OSError, ValueError):
+            return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%m/%d/%Y", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f"]:
+            try:
+                return datetime.datetime.strptime(text, fmt).date()
+            except ValueError:
+                continue
+        try:
+            return datetime.datetime.fromisoformat(text.replace('Z', '+00:00')).date()
+        except ValueError:
+            return None
+    return None
+
+
+def format_date_value(value):
+    """Return a YYYY-MM-DD string for date-like values, or an empty string for invalid values."""
+    parsed = parse_date_value(value)
+    if parsed is None:
+        return ""
+    return parsed.strftime('%Y-%m-%d')
+
+
 from pathlib import Path
 
 
@@ -596,6 +658,135 @@ layout = html.Div([
                 html.Div(id='debtors-high-risk-alert')
             ], width=12)
         ], className="mb-3"),
+
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        html.Div([
+                            html.Span([
+                                html.I(className="fas fa-piggy-bank me-2"),
+                                "Debtors Deposit Details"
+                            ], className="fw-bold me-2"),
+                        ], className="d-flex align-items-center w-100 justify-content-between"),
+                        html.Div([
+                            dbc.ButtonGroup([
+                                html.A(
+                                    dbc.Button([html.I(className="fas fa-download me-1"), "CSV"], size="sm", color="primary", className="btn-sm"),
+                                    id="debtors-deposit-details-csv-btn",
+                                    href="",
+                                    download="debtors_deposit_details.csv",
+                                ),
+                            ], size="sm"),
+                        ], className="ms-auto d-flex align-items-center mt-2")
+                    ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
+                    dbc.CardBody([
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Period Start"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.DatePickerSingle(
+                                        id="debtors-deposit-period-start",
+                                        date=datetime.datetime.now().strftime('%Y-%m-%d'),
+                                        display_format='YYYY-MM-DD',
+                                        className="modern-date-picker",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=4),
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Period End"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.DatePickerSingle(
+                                        id="debtors-deposit-period-end",
+                                        date=datetime.datetime.now().strftime('%Y-%m-%d'),
+                                        display_format='YYYY-MM-DD',
+                                        className="modern-date-picker",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=4),
+                            dbc.Col([
+                                dcc.Loading(
+                                    type="default",
+                                    color="#0F3559",
+                                    children=[
+                                        html.Div(id="debtors-deposit-details-container", children=[html.Div("No data available", className="text-muted")])
+                                    ],
+                                    style={"height": "100%"}
+                                )
+                            ], width=12)
+                        ])
+                    ])
+                ], className="shadow-sm h-100 border mb-4", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
+            ], width=12)
+        ]),
+
+        dbc.Row([
+            dbc.Col([
+                dbc.Card([
+                    dbc.CardHeader([
+                        html.Div([
+                            html.Span([
+                                html.I(className="fas fa-list me-2"),
+                                "Debtor Details Activities"
+                            ], className="fw-bold me-2")
+                        ], className="d-flex align-items-center w-100 justify-content-between"),
+                        html.Div([
+                            dbc.ButtonGroup([
+                                html.A(
+                                    dbc.Button([html.I(className="fas fa-download me-1"), "CSV"], size="sm", color="primary", className="btn-sm"),
+                                    id="debtors-activities-csv-btn",
+                                    href="",
+                                    download="debtors_activities.csv",
+                                ),
+                            ], size="sm"),
+                        ], className="ms-auto d-flex align-items-center mt-2")
+                    ], className="fw-bold bg-white border-bottom", style={"color": "#212529", "borderRadius": "0px"}),
+                    dbc.CardBody([
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-info-circle me-1"), "Instalments Details"], className="text-muted mb-1 d-block fw-bold")
+                                ], className="mb-3")
+                            ], width=12),
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Start Date"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.DatePickerSingle(
+                                        id="debtors-activities-start-date",
+                                        date=datetime.datetime.now().strftime('%Y-%m-%d'),
+                                        display_format='YYYY-MM-DD',
+                                        className="modern-date-picker",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=6),
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "End Date"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.DatePickerSingle(
+                                        id="debtors-activities-end-date",
+                                        date=datetime.datetime.now().strftime('%Y-%m-%d'),
+                                        display_format='YYYY-MM-DD',
+                                        className="modern-date-picker",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=6),
+                            dbc.Col([
+                                dcc.Loading(
+                                    type="default",
+                                    color="#0F3559",
+                                    children=[html.Div(id="debtors-activities-instalments-container")],
+                                    style={"height": "100%"}
+                                )
+                            ], width=12)
+                        ])
+                    ])
+                ], className="shadow-sm h-100 border mb-4", style={"borderRadius": "0px", "backgroundColor": "white", "overflow": "hidden"})
+            ], width=12)
+        ]),
         
         # Debtors Distribution Chart
         
@@ -683,41 +874,45 @@ layout = html.Div([
                                     data=[],
                                     virtualization=True,
                                     fixed_rows={'headers': True},
-                                    style_table={
-                                        'maxHeight': '600px',
-                                        'overflowY': 'auto',
-                                        'overflowX': 'auto'
-                                    },
-                                    style_cell={
-                                        'textAlign': 'left',
-                                        'padding': '10px',
-                                        'backgroundColor': 'white',
-                                        'color': '#212529',
-                                        'fontSize': '0.9rem'
-                                    },
-                                    style_cell_conditional=[
-                                        {
-                                            'if': {'column_id': 'status'},
-                                            'maxWidth': '100px',
-                                            'whiteSpace': 'normal',
-                                        },
-                                    ],
-                                    style_header={
-                                        'backgroundColor': '#0F3559',
-                                        'color': 'white',
-                                        'fontWeight': 'bold',
-                                        'fontSize': '0.95rem',
-                                        'textAlign': 'left',
-                                        'padding': '12px 10px',
-                                        'borderRadius': '0px'
-                                    },
-                                    style_data_conditional=[
-                                        {
-                                            'if': {'row_index': 'odd'},
-                                            'backgroundColor': '#F8F9FA'
-                                        },
-                                    ],
-                                )
+                                                                    filter_action='native',
+                                                                    sort_action='native',
+                                                                    page_action='native',
+                                                                    page_size=20,
+                                                                    style_table={
+                                                                        'maxHeight': '600px',
+                                                                        'overflowY': 'auto',
+                                                                        'overflowX': 'auto'
+                                                                    },
+                                                                    style_cell={
+                                                                        'textAlign': 'left',
+                                                                        'padding': '10px',
+                                                                        'backgroundColor': 'white',
+                                                                        'color': '#212529',
+                                                                        'fontSize': '0.9rem'
+                                                                    },
+                                                                    style_cell_conditional=[
+                                                                        {
+                                                                            'if': {'column_id': 'status'},
+                                                                            'maxWidth': '100px',
+                                                                            'whiteSpace': 'normal',
+                                                                        },
+                                                                    ],
+                                                                    style_header={
+                                                                        'backgroundColor': '#0F3559',
+                                                                        'color': 'white',
+                                                                        'fontWeight': 'bold',
+                                                                        'fontSize': '0.95rem',
+                                                                        'textAlign': 'left',
+                                                                        'padding': '12px 10px',
+                                                                        'borderRadius': '0px'
+                                                                    },
+                                                                    style_data_conditional=[
+                                                                        {
+                                                                            'if': {'row_index': 'odd'},
+                                                                            'backgroundColor': '#F8F9FA'
+                                                                        },
+                                                                    ],
+                                                                )
                             ]
                         )
                     ], className="p-3")
@@ -1330,10 +1525,10 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
         if id_col:
             if 'due_date' in df_table.columns:
                 try:
-                    df_table['_due_date_dt'] = pd.to_datetime(df_table['due_date'], errors='coerce')
-                    df_table = df_table.sort_values([id_col, '_due_date_dt'], ascending=[True, False])
+                    df_table['_due_date_sort'] = df_table['due_date'].apply(parse_date_value)
+                    df_table = df_table.sort_values([id_col, '_due_date_sort'], ascending=[True, False], kind='mergesort')
                     df_table = df_table.drop_duplicates(subset=[id_col], keep='first').copy()
-                    df_table.drop(columns=['_due_date_dt'], inplace=True, errors='ignore')
+                    df_table.drop(columns=['_due_date_sort'], inplace=True, errors='ignore')
                 except Exception:
                     # If parsing/sorting fails, fall back to last occurrence per id
                     df_table = df_table.drop_duplicates(subset=[id_col], keep='last').copy()
@@ -1360,10 +1555,10 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
         if 'deposit_balance' in df_table.columns:
             df_table['deposit_balance'] = df_table['deposit_balance'].apply(lambda x: f"${x:,.2f}")
         if 'created_at' in df_table.columns:
-            df_table['created_at'] = pd.to_datetime(df_table['created_at'], errors='coerce').dt.strftime('%Y-%m-%d')
+            df_table['created_at'] = df_table['created_at'].apply(format_date_value)
         if 'due_date' in df_table.columns:
             # keep a formatted due_date string for display after dedup
-            df_table['due_date'] = pd.to_datetime(df_table['due_date'], errors='coerce').dt.strftime('%Y-%m-%d')
+            df_table['due_date'] = df_table['due_date'].apply(format_date_value)
 
         # Format ageing analysis balance columns
         for col in ageing_cols:
@@ -1371,11 +1566,11 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                 df_table[col] = df_table[col].apply(lambda x: f"${x:,.2f}")
 
         if 'registration_date' in df_table.columns:
-            df_table['registration_date'] = pd.to_datetime(df_table['registration_date']).dt.strftime('%Y-%m-%d')
+            df_table['registration_date'] = df_table['registration_date'].apply(format_date_value)
         if 'contract_start_date' in df_table.columns:
-            df_table['contract_start_date'] = pd.to_datetime(df_table['contract_start_date']).dt.strftime('%Y-%m-%d')
+            df_table['contract_start_date'] = df_table['contract_start_date'].apply(format_date_value)
         if 'contract_end_date' in df_table.columns:
-            df_table['contract_end_date'] = pd.to_datetime(df_table['contract_end_date']).dt.strftime('%Y-%m-%d')
+            df_table['contract_end_date'] = df_table['contract_end_date'].apply(format_date_value)
 
         # Build the debtors details table with the requested fields, selecting
         # one row per customer account (latest due_date already applied above).
@@ -1529,9 +1724,9 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
                     ageing_df = ageing_df.drop(columns=['ageing_total']).reset_index(drop=True)
 
                 if 'registration_date' in ageing_df.columns:
-                    ageing_df['registration_date'] = pd.to_datetime(ageing_df['registration_date']).dt.strftime('%Y-%m-%d')
+                    ageing_df['registration_date'] = ageing_df['registration_date'].apply(format_date_value)
                 if 'created_at' in ageing_df.columns:
-                    ageing_df['created_at'] = pd.to_datetime(ageing_df['created_at'], errors='coerce').dt.strftime('%Y-%m-%d')
+                    ageing_df['created_at'] = ageing_df['created_at'].apply(format_date_value)
 
                 numeric_ageing_cols = ['bal_120_plus', 'bal_120', 'bal_90', 'bal_60', 'bal_30', 'debtors_balance', 'amount_due']
                 for col in numeric_ageing_cols:
@@ -1653,11 +1848,583 @@ def update_debtors_data(n_clicks, debtors_view_clicks, ageing_view_clicks, start
         if engine:
             engine.dispose()
 
+def build_debtors_deposit_details_query(period_start, period_end):
+    if period_start:
+        start_date = pd.to_datetime(period_start, errors='coerce')
+        if pd.notna(start_date):
+            start_date = start_date.to_pydatetime().date()
+        else:
+            start_date = datetime.date.today()
+    else:
+        start_date = datetime.date.today()
+
+    if period_end:
+        end_date = pd.to_datetime(period_end, errors='coerce')
+        if pd.notna(end_date):
+            end_date = end_date.to_pydatetime().date()
+        else:
+            end_date = datetime.date.today()
+    else:
+        end_date = datetime.date.today()
+
+    if start_date > end_date:
+        start_date, end_date = end_date, start_date
+
+    start_date_str = start_date.strftime('%Y-%m-%d')
+    end_date_str = end_date.strftime('%Y-%m-%d')
+
+    return f"""
+    WITH filtered_transactions AS (
+        SELECT
+            t.project_id,
+            t.customer_account_id,
+            COUNT(*) AS transaction_count
+        FROM transactions t
+        WHERE CAST(t.transaction_date AS DATE) BETWEEN '{start_date_str}' AND '{end_date_str}'
+          AND t.deleted = 0
+          AND t.posted = 0
+          AND t.suspense = 1
+          AND t.payment_title_id = 1
+        GROUP BY t.project_id, t.customer_account_id
+    ),
+   paid_deposit_transactions AS (
+       SELECT DISTINCT
+           t.project_id,
+           t.customer_account_id
+       FROM transactions t
+       WHERE CAST(t.transaction_date AS DATE) BETWEEN '{start_date_str}' AND '{end_date_str}'
+         AND t.deleted = 0
+         AND t.posted = 0
+         AND t.suspense = 1
+         AND t.payment_title_id = 1
+         AND t.transaction_type_id = 3
+   ),
+   existing_deposit_accounts AS (
+       SELECT project_id, customer_account_id
+       FROM filtered_transactions
+       WHERE transaction_count > 1
+       GROUP BY project_id, customer_account_id
+   ),
+   new_part_deposit_accounts AS (
+       SELECT t.project_id, t.customer_account_id
+       FROM transactions t
+       WHERE CAST(t.transaction_date AS DATE) BETWEEN '{start_date_str}' AND '{end_date_str}'
+         AND t.deleted = 0
+         AND t.posted = 0
+         AND t.suspense = 1
+         AND t.payment_title_id = 1
+         AND t.payment_category_id = 3
+       GROUP BY t.project_id, t.customer_account_id
+       HAVING COUNT(*) = 1
+   ),
+   new_full_deposit_accounts AS (
+       SELECT t.project_id, t.customer_account_id
+       FROM transactions t
+       WHERE CAST(t.transaction_date AS DATE) BETWEEN '{start_date_str}' AND '{end_date_str}'
+         AND t.deleted = 0
+         AND t.posted = 0
+         AND t.suspense = 1
+         AND t.payment_title_id = 1
+         AND t.payment_category_id = 9
+       GROUP BY t.project_id, t.customer_account_id
+       HAVING COUNT(*) = 1
+   ),
+   existing_deposit_summary AS (
+       SELECT
+           e.project_id,
+           COUNT(*) AS existing_deposit_count,
+           COALESCE(SUM(ca.stand_value), 0) AS existing_deposit_value_of_invoice
+       FROM existing_deposit_accounts e
+       LEFT JOIN customer_accounts ca ON ca.id = e.customer_account_id
+       GROUP BY e.project_id
+   ),
+   existing_deposit_paid_summary AS (
+       SELECT
+           e.project_id,
+           COUNT(DISTINCT e.customer_account_id) AS existing_deposit_paid_customers,
+           COALESCE(SUM(t.amount), 0) AS existing_deposit_amount
+       FROM existing_deposit_accounts e
+       INNER JOIN paid_deposit_transactions p
+           ON p.project_id = e.project_id
+          AND p.customer_account_id = e.customer_account_id
+       INNER JOIN transactions t
+           ON t.project_id = p.project_id
+          AND t.customer_account_id = p.customer_account_id
+          AND CAST(t.transaction_date AS DATE) BETWEEN '{start_date_str}' AND '{end_date_str}'
+          AND t.deleted = 0
+          AND t.posted = 0
+          AND t.suspense = 1
+          AND t.payment_title_id = 1
+          AND t.transaction_type_id = 3
+       GROUP BY e.project_id
+   ),
+   new_part_deposit_summary AS (
+       SELECT
+           np.project_id,
+           COUNT(*) AS new_part_deposit_count,
+           COALESCE(SUM(ca.stand_value), 0) AS new_part_deposit_value_of_invoice
+       FROM new_part_deposit_accounts np
+       LEFT JOIN customer_accounts ca ON ca.id = np.customer_account_id
+       GROUP BY np.project_id
+   ),
+   new_part_deposit_paid_summary AS (
+       SELECT
+           np.project_id,
+           COUNT(DISTINCT np.customer_account_id) AS new_part_deposit_paid_customers,
+           COALESCE(SUM(t.amount), 0) AS new_part_deposit_amount
+       FROM new_part_deposit_accounts np
+       INNER JOIN paid_deposit_transactions p
+           ON p.project_id = np.project_id
+          AND p.customer_account_id = np.customer_account_id
+       INNER JOIN transactions t
+           ON t.project_id = p.project_id
+          AND t.customer_account_id = p.customer_account_id
+          AND CAST(t.transaction_date AS DATE) BETWEEN '{start_date_str}' AND '{end_date_str}'
+          AND t.deleted = 0
+          AND t.posted = 0
+          AND t.suspense = 1
+          AND t.payment_title_id = 1
+          AND t.transaction_type_id = 3
+       GROUP BY np.project_id
+   ),
+   new_full_deposit_summary AS (
+       SELECT
+           nf.project_id,
+           COUNT(*) AS new_full_deposit_count,
+           COALESCE(SUM(ca.stand_value), 0) AS new_full_deposit_value_of_invoice
+       FROM new_full_deposit_accounts nf
+       LEFT JOIN customer_accounts ca ON ca.id = nf.customer_account_id
+       GROUP BY nf.project_id
+   ),
+   new_full_deposit_paid_summary AS (
+       SELECT
+           nf.project_id,
+           COUNT(DISTINCT nf.customer_account_id) AS new_full_deposit_paid_customers,
+           COALESCE(SUM(t.amount), 0) AS new_full_deposit_amount
+       FROM new_full_deposit_accounts nf
+       INNER JOIN paid_deposit_transactions p
+           ON p.project_id = nf.project_id
+          AND p.customer_account_id = nf.customer_account_id
+       INNER JOIN transactions t
+           ON t.project_id = p.project_id
+          AND t.customer_account_id = p.customer_account_id
+          AND CAST(t.transaction_date AS DATE) BETWEEN '{start_date_str}' AND '{end_date_str}'
+          AND t.deleted = 0
+          AND t.posted = 0
+          AND t.suspense = 1
+          AND t.payment_title_id = 1
+          AND t.transaction_type_id = 3
+       GROUP BY nf.project_id
+   )
+   SELECT
+       COALESCE(p.name, 'Unknown') AS project_name,
+       COALESCE(ed.existing_deposit_count, 0) AS existing_deposit_count,
+       COALESCE(ep.existing_deposit_paid_customers, 0) AS existing_deposit_paid_customers,
+       COALESCE(ed.existing_deposit_value_of_invoice, 0) AS existing_deposit_value_of_invoice,
+       COALESCE(ep.existing_deposit_amount, 0) AS existing_deposit_amount,
+       COALESCE(np.new_part_deposit_count, 0) AS new_part_deposit_count,
+       COALESCE(npp.new_part_deposit_paid_customers, 0) AS new_part_deposit_paid_customers,
+       COALESCE(np.new_part_deposit_value_of_invoice, 0) AS new_part_deposit_value_of_invoice,
+       COALESCE(npp.new_part_deposit_amount, 0) AS new_part_deposit_amount,
+       COALESCE(nf.new_full_deposit_count, 0) AS new_full_deposit_count,
+       COALESCE(nfp.new_full_deposit_paid_customers, 0) AS new_full_deposit_paid_customers,
+       COALESCE(nf.new_full_deposit_value_of_invoice, 0) AS new_full_deposit_value_of_invoice,
+       COALESCE(nfp.new_full_deposit_amount, 0) AS new_full_deposit_amount
+   FROM projects p
+   LEFT JOIN existing_deposit_summary ed ON ed.project_id = p.id
+   LEFT JOIN existing_deposit_paid_summary ep ON ep.project_id = p.id
+   LEFT JOIN new_part_deposit_summary np ON np.project_id = p.id
+   LEFT JOIN new_part_deposit_paid_summary npp ON npp.project_id = p.id
+   LEFT JOIN new_full_deposit_summary nf ON nf.project_id = p.id
+   LEFT JOIN new_full_deposit_paid_summary nfp ON nfp.project_id = p.id
+   ORDER BY COALESCE(p.name, 'Unknown')
+   """
+
+
+def build_debtors_deposit_details_table_segments(rows):
+   """Build per-project tables for deposit detail rows."""
+   grouped_rows = {}
+   for row in rows:
+       project_name = row[0] or "Unknown"
+       if len(row) >= 13:
+           existing_count = row[1]
+           existing_paid = row[2]
+           existing_value = row[3]
+           existing_amount = row[4]
+           new_part_count = row[5]
+           new_part_paid = row[6]
+           new_part_value = row[7]
+           new_part_amount = row[8]
+           new_full_count = row[9]
+           new_full_paid = row[10]
+           new_full_value = row[11]
+           new_full_amount = row[12]
+       else:
+           existing_count = row[1] if len(row) > 1 else 0
+           existing_paid = row[2] if len(row) > 2 else existing_count
+           existing_value = row[3] if len(row) > 3 else 0
+           existing_amount = row[4] if len(row) > 4 else existing_value
+           new_part_count = row[5] if len(row) > 5 else 0
+           new_part_paid = row[6] if len(row) > 6 else new_part_count
+           new_part_value = row[7] if len(row) > 7 else 0
+           new_part_amount = row[8] if len(row) > 8 else new_part_value
+           new_full_count = row[9] if len(row) > 9 else 0
+           new_full_paid = row[10] if len(row) > 10 else new_full_count
+           new_full_value = row[11] if len(row) > 11 else 0
+           new_full_amount = row[12] if len(row) > 12 else new_full_value
+
+       grouped_rows.setdefault(project_name, []).extend([
+           {
+               "deposit_type": "Existing Deposit",
+               "customer_count": int(existing_count) if existing_count is not None else 0,
+               "paid": int(existing_paid) if existing_paid is not None else 0,
+               "value_of_invoice": float(existing_value) if existing_value is not None else 0.0,
+               "amount": float(existing_amount) if existing_amount is not None else 0.0,
+           },
+           {
+               "deposit_type": "New Part Deposit",
+               "customer_count": int(new_part_count) if new_part_count is not None else 0,
+               "paid": int(new_part_paid) if new_part_paid is not None else 0,
+               "value_of_invoice": float(new_part_value) if new_part_value is not None else 0.0,
+               "amount": float(new_part_amount) if new_part_amount is not None else 0.0,
+           },
+           {
+               "deposit_type": "New Full Deposit",
+               "customer_count": int(new_full_count) if new_full_count is not None else 0,
+               "paid": int(new_full_paid) if new_full_paid is not None else 0,
+               "value_of_invoice": float(new_full_value) if new_full_value is not None else 0.0,
+               "amount": float(new_full_amount) if new_full_amount is not None else 0.0,
+           },
+       ])
+
+   return [
+       {
+           "project_name": project_name,
+           "rows": grouped_rows[project_name],
+       }
+       for project_name in sorted(grouped_rows)
+   ]
+
+
+@callback(
+   [Output("debtors-deposit-details-container", "children"),
+    Output("debtors-deposit-details-csv-btn", "href")],
+   [Input("debtors-deposit-period-start", "date"),
+    Input("debtors-deposit-period-end", "date"),
+    Input("debtors-refresh-btn", "n_clicks"),
+    Input("debtors-preload-store", "data")],
+   prevent_initial_call=False
+)
+def update_debtors_deposit_details(period_start, period_end, n_clicks, preload_data):
+   engine = get_user_db_engine()
+   if not engine:
+       return [html.Div("Unable to connect to database", className="text-danger")], ""
+
+   try:
+       query = build_debtors_deposit_details_query(period_start, period_end)
+
+       with engine.connect() as conn:
+           result = conn.execute(text(query))
+           rows = result.fetchall()
+           table_segments = build_debtors_deposit_details_table_segments(rows)
+
+           if not table_segments:
+               return [html.Div("No deposit data available", className="text-muted")], ""
+
+           table_columns = [
+               {"name": "Deposit Type", "id": "deposit_type"},
+               {"name": "Customer Count", "id": "customer_count"},
+               {"name": "Paid", "id": "paid"},
+               {"name": "Value of Invoice", "id": "value_of_invoice"},
+               {"name": "Amount", "id": "amount"},
+           ]
+
+           children = []
+           for index, segment in enumerate(table_segments):
+               children.append(html.Div([
+                   html.H6(segment["project_name"], className="fw-bold mb-2"),
+                   dash_table.DataTable(
+                       data=segment["rows"],
+                       columns=table_columns,
+                       virtualization=True,
+                       fixed_rows={"headers": True},
+                       style_table={"width": "100%", "minWidth": "100%", "maxWidth": "100%", "maxHeight": "240px", "overflowY": "auto", "overflowX": "auto", "marginBottom": "16px"},
+                       style_cell={"whiteSpace": "normal", "height": "auto", "textAlign": "left", "padding": "8px", "backgroundColor": "white", "color": "#212529", "fontSize": "0.85rem"},
+                       style_header={"whiteSpace": "normal", "height": "auto", "backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
+                       style_data_conditional=[{"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}],
+                       css=[{"selector": ".dash-table-container", "rule": "width: 100%;"}]
+                   )
+               ], className="mb-3"))
+
+           flat_rows = []
+           for segment in table_segments:
+               for row in segment["rows"]:
+                   flat_rows.append({
+                       "project_name": segment["project_name"],
+                       "deposit_type": row["deposit_type"],
+                       "customer_count": row["customer_count"],
+                       "paid": row["paid"],
+                       "value_of_invoice": row["value_of_invoice"],
+                       "amount": row["amount"],
+                   })
+
+           csv_href = generate_csv_download(pd.DataFrame(flat_rows)) if flat_rows else ""
+           return children, csv_href
+
+   except Exception as e:
+       print(f"Error updating debtors deposit details: {e}")
+       return [html.Div("Error loading deposit details", className="text-danger")], ""
+   finally:
+       if engine:
+           engine.dispose()
+
+
+def build_instalments_activity_query(start_date, end_date, project_id=1):
+    start_date_value = parse_date_value(start_date) or datetime.date.today()
+    end_date_value = parse_date_value(end_date) or datetime.date.today()
+
+    if start_date_value > end_date_value:
+        start_date_value, end_date_value = end_date_value, start_date_value
+
+    return """
+    WITH paid_transactions AS (
+        SELECT DISTINCT t.customer_account_id
+        FROM transactions t
+        WHERE CAST(t.transaction_date AS DATE) BETWEEN :start_date AND :end_date
+          AND t.transaction_type_id = 3
+          AND t.deleted = 0
+          AND t.suspense = 1
+          AND t.posted = 0
+          AND t.payment_title_id = 2
+    ),
+    bracket_rows AS (
+        SELECT
+            COALESCE(p.name, 'Unknown') AS project_name,
+            'bal_30' AS bracket,
+            COUNT(*) AS customer_count,
+            SUM(CASE WHEN pt.customer_account_id IS NOT NULL THEN 1 ELSE 0 END) AS paid_count
+        FROM ageing_analyses aa
+        LEFT JOIN projects p ON p.id = aa.project_id
+        LEFT JOIN paid_transactions pt ON pt.customer_account_id = aa.customer_account_id
+        WHERE COALESCE(aa.title, '') = 'Instalments'
+          AND aa.bal_30 > 0
+        GROUP BY COALESCE(p.name, 'Unknown')
+
+        UNION ALL
+
+        SELECT
+            COALESCE(p.name, 'Unknown') AS project_name,
+            'bal_60' AS bracket,
+            COUNT(*) AS customer_count,
+            SUM(CASE WHEN pt.customer_account_id IS NOT NULL THEN 1 ELSE 0 END) AS paid_count
+        FROM ageing_analyses aa
+        LEFT JOIN projects p ON p.id = aa.project_id
+        LEFT JOIN paid_transactions pt ON pt.customer_account_id = aa.customer_account_id
+        WHERE COALESCE(aa.title, '') = 'Instalments'
+          AND aa.bal_60 > 0
+        GROUP BY COALESCE(p.name, 'Unknown')
+
+        UNION ALL
+
+        SELECT
+            COALESCE(p.name, 'Unknown') AS project_name,
+            'bal_90' AS bracket,
+            COUNT(*) AS customer_count,
+            SUM(CASE WHEN pt.customer_account_id IS NOT NULL THEN 1 ELSE 0 END) AS paid_count
+        FROM ageing_analyses aa
+        LEFT JOIN projects p ON p.id = aa.project_id
+        LEFT JOIN paid_transactions pt ON pt.customer_account_id = aa.customer_account_id
+        WHERE COALESCE(aa.title, '') = 'Instalments'
+          AND aa.bal_90 > 0
+         
+        GROUP BY COALESCE(p.name, 'Unknown')
+
+        UNION ALL
+
+        SELECT
+            COALESCE(p.name, 'Unknown') AS project_name,
+            'bal_120' AS bracket,
+            COUNT(*) AS customer_count,
+            SUM(CASE WHEN pt.customer_account_id IS NOT NULL THEN 1 ELSE 0 END) AS paid_count
+        FROM ageing_analyses aa
+        LEFT JOIN projects p ON p.id = aa.project_id
+        LEFT JOIN paid_transactions pt ON pt.customer_account_id = aa.customer_account_id
+        WHERE COALESCE(aa.title, '') = 'Instalments'
+          AND aa.bal_120 > 0
+        GROUP BY COALESCE(p.name, 'Unknown')
+
+        UNION ALL
+
+        SELECT
+            COALESCE(p.name, 'Unknown') AS project_name,
+            'bal_120_plus' AS bracket,
+            COUNT(*) AS customer_count,
+            SUM(CASE WHEN pt.customer_account_id IS NOT NULL THEN 1 ELSE 0 END) AS paid_count
+        FROM ageing_analyses aa
+        LEFT JOIN projects p ON p.id = aa.project_id
+        LEFT JOIN paid_transactions pt ON pt.customer_account_id = aa.customer_account_id
+        WHERE COALESCE(aa.title, '') = 'Instalments'
+          AND aa.bal_120_plus > 0
+        GROUP BY COALESCE(p.name, 'Unknown')
+    ),
+    summary_rows AS (
+        SELECT project_name, bracket, customer_count, paid_count FROM bracket_rows
+
+        UNION ALL
+
+        SELECT
+            COALESCE(p.name, 'Unknown') AS project_name,
+            'Full deposits pending instalments' AS bracket,
+            COUNT(*) AS customer_count,
+            SUM(CASE WHEN pt.customer_account_id IS NOT NULL THEN 1 ELSE 0 END) AS paid_count
+        FROM ageing_analyses aa
+        LEFT JOIN projects p ON p.id = aa.project_id
+        LEFT JOIN paid_transactions pt ON pt.customer_account_id = aa.customer_account_id
+        WHERE COALESCE(aa.title, '') = 'Instalments'
+          AND COALESCE(aa.debtors_balance, 0) > 0
+          AND COALESCE(aa.deposit_balance, 0) = 0
+        GROUP BY COALESCE(p.name, 'Unknown')
+
+        UNION ALL
+
+        SELECT
+            COALESCE(p.name, 'Unknown') AS project_name,
+            'Net debtors on deposit' AS bracket,
+            COUNT(*) AS customer_count,
+            SUM(CASE WHEN pt.customer_account_id IS NOT NULL THEN 1 ELSE 0 END) AS paid_count
+        FROM ageing_analyses aa
+        LEFT JOIN projects p ON p.id = aa.project_id
+        LEFT JOIN paid_transactions pt ON pt.customer_account_id = aa.customer_account_id
+        WHERE COALESCE(aa.title, '') = 'Instalments'
+          AND COALESCE(aa.deposit_balance, 0) > 0
+        GROUP BY COALESCE(p.name, 'Unknown')
+
+        UNION ALL
+
+        SELECT
+            project_name,
+            'Net Debtors on Instalments' AS bracket,
+            SUM(customer_count) AS customer_count,
+            SUM(paid_count) AS paid_count
+        FROM bracket_rows
+        GROUP BY project_name
+    )
+    SELECT project_name, bracket, customer_count, paid_count
+    FROM summary_rows
+    ORDER BY project_name, bracket
+    """
+
+
+def build_instalments_activity_groups(rows):
+    grouped = {}
+    for row in rows:
+        project_name = row.get('project_name') or 'Unknown'
+        bracket = row.get('bracket')
+        count = int(row.get('customer_count') or 0)
+        paid_count = int(row.get('paid_count') or 0)
+        if count == 0 and bracket not in {'Full deposits pending instalments', 'Net debtors on deposit', 'Net Debtors on Instalments'}:
+            continue
+        grouped.setdefault(project_name, []).append({
+            'bracket': bracket,
+            'customer_count': count,
+            'paid_count': paid_count
+        })
+    return grouped
+
+
+@callback(
+    [Output("debtors-activities-instalments-container", "children"),
+     Output("debtors-activities-csv-btn", "href")],
+    [Input("debtors-refresh-btn", "n_clicks"),
+     Input("debtors-preload-store", "data"),
+     Input("debtors-activities-start-date", "date"),
+     Input("debtors-activities-end-date", "date")],
+    prevent_initial_call=False
+)
+def update_debtors_activities_instalments(n_clicks, preload_data, period_start, period_end):
+    engine = get_user_db_engine()
+    if not engine:
+        return [], ""
+
+    try:
+        start_date_value = parse_date_value(period_start) or datetime.date.today()
+        end_date_value = parse_date_value(period_end) or datetime.date.today()
+        if start_date_value > end_date_value:
+            start_date_value, end_date_value = end_date_value, start_date_value
+
+        query = build_instalments_activity_query(start_date_value, end_date_value, project_id=1)
+
+        with engine.connect() as conn:
+            result = conn.execute(
+                text(query),
+                {
+                    "start_date": start_date_value.strftime('%Y-%m-%d'),
+                    "end_date": end_date_value.strftime('%Y-%m-%d'),
+                    "project_id": 1
+                }
+            )
+            rows = [
+                {
+                    'project_name': row[0] or 'Unknown',
+                    'bracket': row[1],
+                    'customer_count': int(row[2]) if row[2] is not None else 0,
+                    'paid_count': int(row[3]) if row[3] is not None else 0
+                }
+                for row in result.fetchall()
+            ]
+
+            grouped = build_instalments_activity_groups(rows)
+            csv_href = generate_csv_download(pd.DataFrame(rows)) if rows else ""
+            if not grouped:
+                return [html.Div([html.P("No instalment activity found", className="text-muted mb-0")])], csv_href
+
+            children = []
+            for project_name in sorted(grouped):
+                project_rows = grouped[project_name]
+                project_rows = sorted(project_rows, key=lambda row: {
+                    'bal_30': 0,
+                    'bal_60': 1,
+                    'bal_90': 2,
+                    'bal_120': 3,
+                    'bal_120_plus': 4,
+                    'Full deposits pending instalments': 5,
+                    'Net debtors on deposit': 6,
+                    'Net Debtors on Instalments': 7,
+                }.get(row.get('bracket'), 99))
+                children.append(
+                    html.Div([
+                        html.H6(project_name, className="fw-bold mt-3 mb-2"),
+                        dash_table.DataTable(
+                            columns=[
+                                {"name": "Ageing Bracket", "id": "bracket"},
+                                {"name": "Customer Count", "id": "customer_count"},
+                                {"name": "Paid", "id": "paid_count"}
+                            ],
+                            data=project_rows,
+                            virtualization=True,
+                            fixed_rows={"headers": True},
+                            style_table={"maxHeight": "250px", "overflowY": "auto", "overflowX": "auto"},
+                            style_cell={"textAlign": "left", "padding": "8px", "backgroundColor": "white", "color": "#212529", "fontSize": "0.85rem"},
+                            style_header={"backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
+                            style_data_conditional=[{"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}]
+                        )
+                    ], className="mb-3")
+                )
+
+            return children, csv_href
+
+    except Exception as e:
+        print(f"Error updating debtors activities instalments: {e}")
+        return [html.Div([html.P("Unable to load instalments details", className="text-muted mb-0")])], ""
+    finally:
+        if engine:
+            engine.dispose()
+
+
 # LEENGATE Mortgage Protection Submission Tables
 @callback(
     [Output("debtors-list-table", "columns"),
-     Output("debtors-list-table", "data"),
-     Output("debtors-list-csv-btn", "href")],
+     Output("debtors-list-table", "data")],
     [Input("debtors-refresh-btn", "n_clicks"),
      Input("debtors-start-date", "date"),
      Input("debtors-end-date", "date"),
@@ -1767,7 +2534,7 @@ def update_debtors_list_table(n_clicks, start_date, end_date, min_amount, projec
         
         # Format date column
         if 'due_date' in df_display.columns:
-            df_display['due_date'] = pd.to_datetime(df_display['due_date'], errors='coerce').dt.strftime('%Y-%m-%d')
+            df_display['due_date'] = df_display['due_date'].apply(format_date_value)
         
         # Create columns definition
         columns = [
@@ -1785,18 +2552,43 @@ def update_debtors_list_table(n_clicks, start_date, end_date, min_amount, projec
         ]
         
         data = df_display.to_dict('records')
-        
-        # Generate CSV download link
-        csv_href = generate_csv_download(df_display) if len(df_display) > 0 else ""
-        
-        return columns, data, csv_href
+        return columns, data
         
     except Exception as e:
         print(f"Error updating debtors list table: {e}")
-        return [], [], ""
+        return [], []
     finally:
         if engine:
             engine.dispose()
+
+
+@callback(
+    Output("debtors-list-csv-btn", "href"),
+    [Input("debtors-list-table", "derived_virtual_data"),
+     Input("debtors-list-table", "data")],
+    [State("debtors-list-table", "columns")]
+)
+def update_debtors_list_csv_href(derived_virtual_data, table_data, columns):
+    """Update the debtors list CSV download to reflect the current filtered/sorted view."""
+    current_data = derived_virtual_data if derived_virtual_data is not None else table_data
+    if not current_data:
+        return ""
+
+    try:
+        df = pd.DataFrame(current_data)
+        if df.empty:
+            return ""
+
+        # Preserve the display column order if available
+        if columns:
+            column_ids = [col.get("id") for col in columns if col.get("id") in df.columns]
+            if column_ids:
+                df = df[column_ids]
+
+        return generate_csv_download(df)
+    except Exception as e:
+        print(f"Error generating filtered debtors list CSV: {e}")
+        return ""
 
 
 # Helper function to safely format DOBs (handles comma-separated multiple DOBs)
