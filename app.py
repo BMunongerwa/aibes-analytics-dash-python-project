@@ -22,7 +22,7 @@ from pystray import MenuItem as item
 import pystray
 from PIL import Image
 import threading
-from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis, reports_view, settings, chatbot, login, signup, profile, debtors, custom_analysis, audit_log
+from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis, reports_view, settings, chatbot, login, signup, profile, debtors, custom_analysis, audit_log, ageing_analysis
 from apps.auth import initialize_auth_table
 from apps.audit import initialize_audit_table, log_audit_event
 
@@ -350,7 +350,7 @@ def initialize_database_tables():
 
 # Import apps after basic app initialization but before layout definition
 try:
-    from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis,  reports_view, settings, chatbot, login, signup, profile, audit_log
+    from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis,  reports_view, settings, chatbot, login, signup, profile, audit_log, ageing_analysis
     from apps.auth import initialize_auth_table
 except Exception as e:
     logger.warning(f"Error importing apps: {e}")
@@ -574,59 +574,64 @@ def create_sidebar():
         dbc.Nav([
 
             dbc.NavLink([
-                html.I(className="fas fa-home me-2", title="Home"),
-                html.Span("Home", id="nav-text-home", className="nav-text")
+                html.I(className="fas fa-home me-2", title="Home", style={"fontSize": "14px"}),
+                html.Span("Home", id="nav-text-home", className="nav-text", style={"fontSize": "14px"})
             ], href="/", active="exact"),
 
             dbc.NavLink([
-                html.I(className="fas fa-database me-2", title="Database"),
-                html.Span("Database", id="nav-text-database", className="nav-text")
+                html.I(className="fas fa-database me-2", title="Database", style={"fontSize": "14px"}),
+                html.Span("Database", id="nav-text-database", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/db_connection", active="exact"),    
 
             dbc.NavLink([
-                html.I(className="fas fa-tachometer-alt me-2", title="Quick Insights"),
-                html.Span("Quick Insights", id="nav-text-dashboard", className="nav-text")
+                html.I(className="fas fa-tachometer-alt me-2", title="Quick Insights", style={"fontSize": "14px"}),
+                html.Span("Quick Insights", id="nav-text-dashboard", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/dashboard", active="exact"),
             
             dbc.NavLink([
-                html.I(className="fas fa-map me-2", title="Project And Stands Analysis"),
-                html.Span("Project And Stands Analysis", id="nav-text-land-bank", className="nav-text")
+                html.I(className="fas fa-map me-2", title="Project And Stands Analysis", style={"fontSize": "14px"}),
+                html.Span("Project And Stands Analysis", id="nav-text-land-bank", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/land_bank_analysis", active="exact"),
             
             dbc.NavLink([
-                html.I(className="fas fa-dollar-sign me-2", title="Sales Analysis"),
-                html.Span("Sales Analysis", id="nav-text-sales-analysis", className="nav-text")
+                html.I(className="fas fa-dollar-sign me-2", title="Sales Analysis", style={"fontSize": "14px"}),
+                html.Span("Sales Analysis", id="nav-text-sales-analysis", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/sales_analysis", active="exact"),
             
             dbc.NavLink([
-                html.I(className="fas fa-money-bill-wave me-2", title="Debtors"),
-                html.Span("Debtors", id="nav-text-debtors", className="nav-text")
+                html.I(className="fas fa-money-bill-wave me-2", title="Debtors", style={"fontSize": "14px"}),
+                html.Span("Debtors", id="nav-text-debtors", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/debtors", active="exact"),
             
             dbc.NavLink([
-                html.I(className="fas fa-chart-line me-2", title="Custom Analysis"),
-                html.Span("Custom Analysis", id="nav-text-custom-analysis", className="nav-text")
+                html.I(className="fas fa-hourglass-half me-2", title="Ageing Analysis", style={"fontSize": "14px"}),
+                html.Span("Ageing Analysis", id="nav-text-ageing", className="nav-text", style={"fontSize": "14px"})
+            ], href="/apps/ageing_analysis", active="exact"),
+
+            dbc.NavLink([
+                html.I(className="fas fa-chart-line me-2", title="Custom Analysis", style={"fontSize": "14px"}),
+                html.Span("Custom Analysis", id="nav-text-custom-analysis", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/custom_analysis", active="exact"),
             
             dbc.NavLink([
-                html.I(className="fas fa-file-alt me-2", title="Reports"),
-                html.Span("Reports", id="nav-text-reports", className="nav-text")
+                html.I(className="fas fa-file-alt me-2", title="Reports", style={"fontSize": "14px"}),
+                html.Span("Reports", id="nav-text-reports", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/reports_view", active="exact"),
 
             dbc.NavLink([
-                html.I(className="fas fa-clipboard-list me-2", title="Audit Logs"),
-                html.Span("Audit Logs", id="nav-text-auditlog", className="nav-text")
+                html.I(className="fas fa-clipboard-list me-2", title="Audit Logs", style={"fontSize": "14px"}),
+                html.Span("Audit Logs", id="nav-text-auditlog", className="nav-text",style={"fontSize": "14px"})
             ], href="/apps/audit_log", active="exact"),
               
             dbc.NavLink([
-                html.I(className="fas fa-cogs me-2", title="Configurations"),
-                html.Span("Configurations", id="nav-text-settings", className="nav-text")
+                html.I(className="fas fa-cogs me-2", title="Configurations", style={"fontSize": "14px"}),
+                html.Span("Configurations", id="nav-text-settings", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/settings", active="exact"),
      
 
             dbc.NavLink([
-                html.I(className="fas fa-user-circle me-2", title="My Profile"),
-                html.Span("My Profile", id="nav-text-profile", className="nav-text")
+                html.I(className="fas fa-user-circle me-2", title="My Profile", style={"fontSize": "14px"}),
+                html.Span("My Profile", id="nav-text-profile", className="nav-text", style={"fontSize": "14px"})
             ], href="/apps/profile", active="exact"),
         ], vertical=True, pills=True, className="flex-column px-2 py-3"),
     ], className="text-white vh-100 position-fixed", 
@@ -782,7 +787,8 @@ app.validation_layout = html.Div([
     profile.layout,
     debtors.layout,
     audit_log.layout,
-    
+ageing_analysis.layout,
+
 ])
 
 # Session initialization callback
@@ -845,6 +851,7 @@ app.clientside_callback(
         Output('nav-text-land-bank', 'className'),
         Output('nav-text-sales-analysis', 'className'),
         Output('nav-text-debtors', 'className'),
+        Output('nav-text-ageing', 'className'),
         Output('nav-text-custom-analysis', 'className'),
         Output('nav-text-reports', 'className'),
         Output('nav-text-auditlog', 'className'),
@@ -908,7 +915,8 @@ def update_appbar_components(pathname, assistant_store):
         '/apps/land_bank_analysis',
         '/apps/debtors',
         '/apps/sales_analysis',
-        '/apps/custom_analysis'
+        '/apps/custom_analysis',
+        '/apps/ageing_analysis'
     ]
     show_filter = pathname in pages_with_filters
     filter_btn_style = {
@@ -1223,6 +1231,8 @@ def display_page(pathname, logout_clicks):
         return land_bank_analysis.layout
     elif pathname == '/apps/sales_analysis':
         return sales_analysis.layout
+    elif pathname == '/apps/ageing_analysis':
+        return ageing_analysis.layout
     elif pathname == '/apps/chatbot':
         return chatbot.layout
     elif pathname == '/apps/reports_view':

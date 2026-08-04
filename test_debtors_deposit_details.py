@@ -43,8 +43,12 @@ class DepositDetailsQueryTest(unittest.TestCase):
         self.assertIn("new_part_deposit_amount", query)
         self.assertIn("new_full_deposit_value_of_invoice", query)
         self.assertIn("new_full_deposit_amount", query)
-        self.assertIn("payment_category_id = 3", query)
-        self.assertIn("payment_category_id = 9", query)
+        self.assertIn("payment_category_id IN (3, 4)", query)
+        self.assertIn("payment_category_id = 2", query)
+        self.assertIn("payment_category_id IN (9, 10)", query)
+        self.assertIn("paid_existing_deposit_transactions", query)
+        self.assertIn("paid_new_part_deposit_transactions", query)
+        self.assertIn("paid_new_full_deposit_transactions", query)
         self.assertIn("filtered_transactions", query)
 
     def test_build_debtors_deposit_details_table_segments_groups_by_project(self):

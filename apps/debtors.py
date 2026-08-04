@@ -89,6 +89,110 @@ def format_date_value(value):
     return parsed.strftime('%Y-%m-%d')
 
 
+def month_first_last(year, month):
+    first = datetime.date(year, month, 1)
+    first_of_next = first + relativedelta(months=1)
+    last = first_of_next - datetime.timedelta(days=1)
+    return first, last
+
+
+def get_period_picker_default_range(period_type, selected_year=None, selected_month=None):
+    today = datetime.date.today()
+    year_int = int(selected_year) if selected_year not in (None, '') else today.year
+
+    if period_type == 'Yearly':
+        start_date = datetime.date(year_int, 1, 1)
+        end_date = datetime.date(year_int, 12, 31)
+    elif period_type == 'Monthly':
+        if selected_year and selected_month and selected_month != 'All':
+            start_date, end_date = month_first_last(year_int, int(selected_month))
+        else:
+            start_date = datetime.date(year_int, 1, 1)
+            end_date = datetime.date(year_int, 12, 31)
+    else:
+        return None, None
+
+    return start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d')
+
+
+def get_selected_period_range(period_type, period_start, period_end, week_start, week_end, selected_year=None, selected_month=None, week_filter='All'):
+    """Resolve the actual start/end date range for the requested period selection.
+
+    - If Yearly: respect selected_year if provided (full year). If no explicit start/end provided, use full year.
+    - If Monthly: respect selected_year and selected_month when provided. If month='All', use the full year.
+    - If Weekly:
+      * All Weeks: return the full selected month or full selected year when month='All'.
+      * Custom Range: use week_start/week_end if provided, otherwise default to the first week within the selected month or current week.
+    Returns (start_date, end_date) as date objects.
+    """
+    # Default today
+    today = datetime.date.today()
+
+    if period_type == 'Yearly':
+        start_date = parse_date_value(period_start) or datetime.date(int(selected_year) if selected_year not in (None, '') else today.year, 1, 1)
+        end_date = parse_date_value(period_end) or datetime.date(start_date.year, 12, 31)
+
+    elif period_type == 'Monthly':
+        if selected_year and selected_month and selected_month != 'All':
+            month_first, month_last = month_first_last(int(selected_year), int(selected_month))
+            start_date = parse_date_value(period_start) or month_first
+            end_date = parse_date_value(period_end) or month_last
+        elif selected_year and selected_month == 'All':
+            year_int = int(selected_year)
+            start_date = parse_date_value(period_start) or datetime.date(year_int, 1, 1)
+            end_date = parse_date_value(period_end) or datetime.date(year_int, 12, 31)
+        else:
+            start_date = parse_date_value(period_start)
+            if start_date is None:
+                start_date = today.replace(day=1)
+            end_date = parse_date_value(period_end) or ((start_date.replace(day=1) + relativedelta(months=1)) - datetime.timedelta(days=1))
+
+    else:  # Weekly
+        if week_filter == 'All':
+            if selected_year and selected_month == 'All':
+                year_int = int(selected_year)
+                start_date = datetime.date(year_int, 1, 1)
+                end_date = datetime.date(year_int, 12, 31)
+            elif selected_year and selected_month:
+                month_first, month_last = month_first_last(int(selected_year), int(selected_month))
+                start_date = month_first
+                end_date = month_last
+            elif selected_month == 'All' and selected_year not in (None, ''):
+                year_int = int(selected_year)
+                start_date = datetime.date(year_int, 1, 1)
+                end_date = datetime.date(year_int, 12, 31)
+            elif selected_month and selected_month != 'All':
+                month_first, month_last = month_first_last(today.year, int(selected_month))
+                start_date = month_first
+                end_date = month_last
+            else:
+                # Fall back to current week when no month/year context is available
+                start_date, end_date = get_week_bounds(today)
+        else:
+            # Custom week range
+            if week_start or week_end:
+                start_date = parse_date_value(week_start) or parse_date_value(week_end) or today
+                end_date = parse_date_value(week_end) or parse_date_value(week_start) or (start_date + datetime.timedelta(days=6))
+            elif selected_year and selected_month and selected_month != 'All':
+                month_first, month_last = month_first_last(int(selected_year), int(selected_month))
+                first_monday = month_first - datetime.timedelta(days=month_first.weekday())
+                if first_monday < month_first:
+                    first_monday = month_first + datetime.timedelta(days=(7 - month_first.weekday())) if month_first.weekday() != 0 else month_first
+                start_date = first_monday
+                if start_date < month_first:
+                    start_date = month_first
+                end_date = start_date + datetime.timedelta(days=6)
+                if end_date > month_last:
+                    end_date = month_last
+            else:
+                start_date, end_date = get_week_bounds(today)
+
+    if start_date > end_date:
+        start_date, end_date = end_date, start_date
+
+    return start_date, end_date
+
+
 from pathlib import Path
 
 
@@ -399,7 +503,8 @@ layout = html.Div([
             "right": "20px",
             "zIndex": "1050",
             "minWidth": "350px",
-            "maxWidth": "450px"
+            "maxWidth": "450px",
+            "display": "none"
         },
         className="shadow-lg"
     ),
@@ -420,7 +525,7 @@ layout = html.Div([
                                 ], className="text-muted mb-1 d-block fw-bold"),
                                 dcc.DatePickerSingle(
                                     id="debtors-start-date",
-                                    date=datetime.datetime(1900, 1, 1),
+                                    date=datetime.datetime(2016, 1, 1),
                                     display_format='YYYY-MM-DD',
                                     className="modern-date-picker",
                                     style={"width": "100%"}
@@ -684,6 +789,61 @@ layout = html.Div([
                         dbc.Row([
                             dbc.Col([
                                 html.Div([
+                                    html.Small([html.I(className="fas fa-filter me-1"), "Period Type"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.Dropdown(
+                                        id="debtors-deposit-period-type",
+                                        options=[
+                                            {"label": "Year", "value": "Yearly"},
+                                            {"label": "Monthly", "value": "Monthly"},
+                                            {"label": "Weekly", "value": "Weekly"},
+                                        ],
+                                        value="Monthly",
+                                        clearable=False,
+                                        className="form-select",
+                                        style={"width": "100%"}
+                                    ),
+                                    html.Div([
+                                        dcc.Dropdown(
+                                            id="debtors-deposit-year",
+                                            options=[{"label": str(y), "value": str(y)} for y in range(2016, datetime.date.today().year + 2)],
+                                            value=str(datetime.date.today().year),
+                                            clearable=False,
+                                            className="form-select mt-2",
+                                            style={"width": "100%"}
+                                        ),
+                                        dcc.Dropdown(
+                                            id="debtors-deposit-month",
+                                                                                    options=[{"label": "All", "value": "All"}] + [{"label": datetime.date(2000, m, 1).strftime('%B'), "value": str(m)} for m in range(1, 13)],
+                                            value=str(datetime.date.today().month),
+                                            clearable=False,
+                                            className="form-select mt-2",
+                                            style={"width": "100%"}
+                                        )
+                                    ], style={"marginTop": "6px"})
+                                ], className="mb-3")
+                            ], width=12, md=4)
+                        ]),
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Weekly Filter"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.Dropdown(
+                                        id="debtors-deposit-week-filter",
+                                        options=[
+                                            {"label": "All Weeks", "value": "All"},
+                                            {"label": "Custom Range", "value": "Custom"},
+                                        ],
+                                        value="All",
+                                        clearable=False,
+                                        className="form-select",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=4)
+                        ], id="debtors-deposit-week-filter-container", style={"display": "none"}),
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div([
                                     html.Small([html.I(className="fas fa-calendar-alt me-1"), "Period Start"], className="text-muted mb-1 d-block fw-bold"),
                                     dcc.DatePickerSingle(
                                         id="debtors-deposit-period-start",
@@ -706,6 +866,34 @@ layout = html.Div([
                                     )
                                 ], className="mb-3")
                             ], width=12, md=4),
+                        ], id="debtors-deposit-range-picker-container"),
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Week Start"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.DatePickerSingle(
+                                        id="debtors-deposit-week-start",
+                                        date=get_week_bounds(datetime.date.today())[0].strftime('%Y-%m-%d'),
+                                        display_format='YYYY-MM-DD',
+                                        className="modern-date-picker",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=4),
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Week End"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.DatePickerSingle(
+                                        id="debtors-deposit-week-end",
+                                        date=get_week_bounds(datetime.date.today())[1].strftime('%Y-%m-%d'),
+                                        display_format='YYYY-MM-DD',
+                                        className="modern-date-picker",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=4),
+                        ], id="debtors-deposit-week-picker-container", style={"display": "none"}),
+                        dbc.Row([
                             dbc.Col([
                                 dcc.Loading(
                                     type="default",
@@ -752,6 +940,61 @@ layout = html.Div([
                             ], width=12),
                             dbc.Col([
                                 html.Div([
+                                    html.Small([html.I(className="fas fa-filter me-1"), "Period Type"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.Dropdown(
+                                        id="debtors-activities-period-type",
+                                        options=[
+                                            {"label": "Year", "value": "Yearly"},
+                                            {"label": "Monthly", "value": "Monthly"},
+                                            {"label": "Weekly", "value": "Weekly"},
+                                        ],
+                                        value="Monthly",
+                                        clearable=False,
+                                        className="form-select",
+                                        style={"width": "100%"}
+                                    ),
+                                    html.Div([
+                                        dcc.Dropdown(
+                                            id="debtors-activities-year",
+                                            options=[{"label": str(y), "value": str(y)} for y in range(2016, datetime.date.today().year + 2)],
+                                            value=str(datetime.date.today().year),
+                                            clearable=False,
+                                            className="form-select mt-2",
+                                            style={"width": "100%"}
+                                        ),
+                                        dcc.Dropdown(
+                                            id="debtors-activities-month",
+                                            options=[{"label": "All", "value": "All"}] + [{"label": datetime.date(2000, m, 1).strftime('%B'), "value": str(m)} for m in range(1, 13)],
+                                            value=str(datetime.date.today().month),
+                                            clearable=False,
+                                            className="form-select mt-2",
+                                            style={"width": "100%"}
+                                        )
+                                    ], style={"marginTop": "6px"})
+                                ], className="mb-3")
+                            ], width=12, md=6)
+                        ]),
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Weekly Filter"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.Dropdown(
+                                        id="debtors-activities-week-filter",
+                                        options=[
+                                            {"label": "All Weeks", "value": "All"},
+                                            {"label": "Custom Range", "value": "Custom"},
+                                        ],
+                                        value="All",
+                                        clearable=False,
+                                        className="form-select",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=6)
+                        ], id="debtors-activities-week-filter-container", style={"display": "none"}),
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div([
                                     html.Small([html.I(className="fas fa-calendar-alt me-1"), "Start Date"], className="text-muted mb-1 d-block fw-bold"),
                                     dcc.DatePickerSingle(
                                         id="debtors-activities-start-date",
@@ -774,6 +1017,34 @@ layout = html.Div([
                                     )
                                 ], className="mb-3")
                             ], width=12, md=6),
+                        ], id="debtors-activities-range-picker-container"),
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Week Start"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.DatePickerSingle(
+                                        id="debtors-activities-week-start",
+                                        date=get_week_bounds(datetime.date.today())[0].strftime('%Y-%m-%d'),
+                                        display_format='YYYY-MM-DD',
+                                        className="modern-date-picker",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=6),
+                            dbc.Col([
+                                html.Div([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Week End"], className="text-muted mb-1 d-block fw-bold"),
+                                    dcc.DatePickerSingle(
+                                        id="debtors-activities-week-end",
+                                        date=get_week_bounds(datetime.date.today())[1].strftime('%Y-%m-%d'),
+                                        display_format='YYYY-MM-DD',
+                                        className="modern-date-picker",
+                                        style={"width": "100%"}
+                                    )
+                                ], className="mb-3")
+                            ], width=12, md=6),
+                        ], id="debtors-activities-week-picker-container", style={"display": "none"}),
+                        dbc.Row([
                             dbc.Col([
                                 dcc.Loading(
                                     type="default",
@@ -1900,10 +2171,15 @@ def build_debtors_deposit_details_query(period_start, period_end):
          AND t.transaction_type_id = 3
    ),
    existing_deposit_accounts AS (
-       SELECT project_id, customer_account_id
-       FROM filtered_transactions
-       WHERE transaction_count > 1
-       GROUP BY project_id, customer_account_id
+       SELECT t.project_id, t.customer_account_id
+       FROM transactions t
+       WHERE CAST(t.transaction_date AS DATE) BETWEEN '{start_date_str}' AND '{end_date_str}'
+         AND t.deleted = 0
+         AND t.posted = 0
+         AND t.suspense = 1
+         AND t.payment_title_id = 1
+         AND t.payment_category_id IN (3, 4)
+       GROUP BY t.project_id, t.customer_account_id
    ),
    new_part_deposit_accounts AS (
        SELECT t.project_id, t.customer_account_id
@@ -1913,9 +2189,9 @@ def build_debtors_deposit_details_query(period_start, period_end):
          AND t.posted = 0
          AND t.suspense = 1
          AND t.payment_title_id = 1
-         AND t.payment_category_id = 3
+         AND t.payment_category_id = 2
        GROUP BY t.project_id, t.customer_account_id
-       HAVING COUNT(*) = 1
+       
    ),
    new_full_deposit_accounts AS (
        SELECT t.project_id, t.customer_account_id
@@ -1925,9 +2201,9 @@ def build_debtors_deposit_details_query(period_start, period_end):
          AND t.posted = 0
          AND t.suspense = 1
          AND t.payment_title_id = 1
-         AND t.payment_category_id = 9
+         AND t.payment_category_id IN (9, 10)
        GROUP BY t.project_id, t.customer_account_id
-       HAVING COUNT(*) = 1
+       
    ),
    existing_deposit_summary AS (
        SELECT
@@ -2109,74 +2385,287 @@ def build_debtors_deposit_details_table_segments(rows):
 @callback(
    [Output("debtors-deposit-details-container", "children"),
     Output("debtors-deposit-details-csv-btn", "href")],
-   [Input("debtors-deposit-period-start", "date"),
+   [Input("debtors-deposit-period-type", "value"),
+    Input("debtors-deposit-year", "value"),
+    Input("debtors-deposit-month", "value"),
+    Input("debtors-deposit-week-filter", "value"),
+    Input("debtors-deposit-period-start", "date"),
     Input("debtors-deposit-period-end", "date"),
+    Input("debtors-deposit-week-start", "date"),
+    Input("debtors-deposit-week-end", "date"),
     Input("debtors-refresh-btn", "n_clicks"),
     Input("debtors-preload-store", "data")],
    prevent_initial_call=False
 )
-def update_debtors_deposit_details(period_start, period_end, n_clicks, preload_data):
-   engine = get_user_db_engine()
-   if not engine:
-       return [html.Div("Unable to connect to database", className="text-danger")], ""
+def update_debtors_deposit_details(period_type, deposit_year, deposit_month, deposit_week_filter, period_start, period_end, week_start, week_end, n_clicks, preload_data):
+    engine = get_user_db_engine()
+    if not engine:
+        return [html.Div("Unable to connect to database", className="text-danger")], ""
 
-   try:
-       query = build_debtors_deposit_details_query(period_start, period_end)
+    try:
+        # resolve current period using selected year/month as context
+        start_date_value, end_date_value = get_selected_period_range(
+            period_type,
+            period_start,
+            period_end,
+            week_start,
+            week_end,
+            selected_year=deposit_year,
+            selected_month=deposit_month,
+            week_filter=deposit_week_filter
+        )
 
-       with engine.connect() as conn:
-           result = conn.execute(text(query))
-           rows = result.fetchall()
-           table_segments = build_debtors_deposit_details_table_segments(rows)
+        # derive previous period (same length immediately before current period)
+        period_days = (end_date_value - start_date_value).days + 1
+        prev_end = start_date_value - datetime.timedelta(days=1)
+        prev_start = prev_end - datetime.timedelta(days=period_days - 1)
 
-           if not table_segments:
-               return [html.Div("No deposit data available", className="text-muted")], ""
+        # build queries for current and previous ranges
+        query = build_debtors_deposit_details_query(start_date_value, end_date_value)
+        prev_query = build_debtors_deposit_details_query(prev_start, prev_end)
 
-           table_columns = [
-               {"name": "Deposit Type", "id": "deposit_type"},
-               {"name": "Customer Count", "id": "customer_count"},
-               {"name": "Paid", "id": "paid"},
-               {"name": "Value of Invoice", "id": "value_of_invoice"},
-               {"name": "Amount", "id": "amount"},
-           ]
+        with engine.connect() as conn:
+            # current
+            result = conn.execute(text(query))
+            rows = result.fetchall()
+            table_segments = build_debtors_deposit_details_table_segments(rows)
 
-           children = []
-           for index, segment in enumerate(table_segments):
-               children.append(html.Div([
-                   html.H6(segment["project_name"], className="fw-bold mb-2"),
-                   dash_table.DataTable(
-                       data=segment["rows"],
-                       columns=table_columns,
-                       virtualization=True,
-                       fixed_rows={"headers": True},
-                       style_table={"width": "100%", "minWidth": "100%", "maxWidth": "100%", "maxHeight": "240px", "overflowY": "auto", "overflowX": "auto", "marginBottom": "16px"},
-                       style_cell={"whiteSpace": "normal", "height": "auto", "textAlign": "left", "padding": "8px", "backgroundColor": "white", "color": "#212529", "fontSize": "0.85rem"},
-                       style_header={"whiteSpace": "normal", "height": "auto", "backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
-                       style_data_conditional=[{"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}],
-                       css=[{"selector": ".dash-table-container", "rule": "width: 100%;"}]
-                   )
-               ], className="mb-3"))
+            # previous
+            prev_rows = conn.execute(text(prev_query)).fetchall()
+            prev_segments = build_debtors_deposit_details_table_segments(prev_rows)
 
-           flat_rows = []
-           for segment in table_segments:
-               for row in segment["rows"]:
-                   flat_rows.append({
-                       "project_name": segment["project_name"],
-                       "deposit_type": row["deposit_type"],
-                       "customer_count": row["customer_count"],
-                       "paid": row["paid"],
-                       "value_of_invoice": row["value_of_invoice"],
-                       "amount": row["amount"],
-                   })
+            if not table_segments:
+                return [html.Div("No deposit data available", className="text-muted")], ""
 
-           csv_href = generate_csv_download(pd.DataFrame(flat_rows)) if flat_rows else ""
-           return children, csv_href
+            # build a map for previous values keyed by (project_name, deposit_type)
+            prev_map = {}
+            for seg in prev_segments:
+                proj = seg.get('project_name')
+                for r in seg.get('rows', []):
+                    prev_map[(proj, r.get('deposit_type'))] = r
 
-   except Exception as e:
-       print(f"Error updating debtors deposit details: {e}")
-       return [html.Div("Error loading deposit details", className="text-danger")], ""
-   finally:
-       if engine:
-           engine.dispose()
+            # define columns including previous/compare columns
+            table_columns = [
+                {"name": "Deposit Type", "id": "deposit_type"},
+                {"name": "Customer Count", "id": "customer_count"},
+                {"name": "Customer Count (Prev)", "id": "customer_count_prev"},
+                {"name": "Count Diff", "id": "customer_count_diff"},
+                {"name": "Paid", "id": "paid"},
+                {"name": "Paid (Prev)", "id": "paid_prev"},
+                {"name": "Paid Diff", "id": "paid_diff"},
+                {"name": "Value of Invoice", "id": "value_of_invoice"},
+                {"name": "Value of Invoice (Prev)", "id": "value_of_invoice_prev"},
+                {"name": "Amount", "id": "amount"},
+                {"name": "Amount (Prev)", "id": "amount_prev"},
+                {"name": "Amount Diff", "id": "amount_diff"},
+                {"name": "% Change", "id": "amount_pct_change"}
+            ]
+
+            children = []
+            flat_rows = []
+            for index, segment in enumerate(table_segments):
+                proj_name = segment.get('project_name')
+                merged_rows = []
+                for r in segment.get('rows', []):
+                    key = (proj_name, r.get('deposit_type'))
+                    prev = prev_map.get(key, {})
+                    cust_curr = int(r.get('customer_count') or 0)
+                    cust_prev = int(prev.get('customer_count') or 0)
+                    paid_curr = int(r.get('paid') or 0)
+                    paid_prev = int(prev.get('paid') or 0)
+                    val_curr = float(r.get('value_of_invoice') or 0.0)
+                    val_prev = float(prev.get('value_of_invoice') or 0.0)
+                    amt_curr = float(r.get('amount') or 0.0)
+                    amt_prev = float(prev.get('amount') or 0.0)
+                    amt_diff = amt_curr - amt_prev
+                    amt_pct = (amt_diff / amt_prev * 100) if amt_prev not in (0, None) else (100.0 if amt_curr != 0 and amt_prev == 0 else 0.0)
+
+                    merged = {
+                        'deposit_type': r.get('deposit_type'),
+                        'customer_count': cust_curr,
+                        'customer_count_prev': cust_prev,
+                        'customer_count_diff': cust_curr - cust_prev,
+                        'paid': paid_curr,
+                        'paid_prev': paid_prev,
+                        'paid_diff': paid_curr - paid_prev,
+                        'value_of_invoice': val_curr,
+                        'value_of_invoice_prev': val_prev,
+                        'amount': amt_curr,
+                        'amount_prev': amt_prev,
+                        'amount_diff': amt_diff,
+                        'amount_pct_change': f"{amt_pct:.1f}%"
+                    }
+                    merged_rows.append(merged)
+                    flat = dict(project_name=proj_name, **merged)
+                    flat_rows.append(flat)
+
+                # add per-project table
+                children.append(html.Div([
+                    html.H6(proj_name, className="fw-bold mb-2"),
+                    dash_table.DataTable(
+                        data=merged_rows,
+                        columns=table_columns,
+                        virtualization=True,
+                        fixed_rows={"headers": True},
+                        style_table={"width": "100%", "minWidth": "100%", "maxWidth": "100%", "maxHeight": "240px", "overflowY": "auto", "overflowX": "auto", "marginBottom": "16px"},
+                        style_cell={"whiteSpace": "normal", "height": "auto", "textAlign": "left", "padding": "8px", "backgroundColor": "white", "color": "#212529", "fontSize": "0.85rem"},
+                        style_header={"whiteSpace": "normal", "height": "auto", "backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
+                        style_data_conditional=[{"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}],
+                        css=[{"selector": ".dash-table-container", "rule": "width: 100%;"}]
+                    )
+                ], className="mb-3"))
+
+            csv_href = generate_csv_download(pd.DataFrame(flat_rows)) if flat_rows else ""
+            return children, csv_href
+
+    except Exception as e:
+        print(f"Error updating debtors deposit details: {e}")
+        return [html.Div("Error loading deposit details", className="text-danger")], ""
+    finally:
+        if engine:
+            engine.dispose()
+
+
+@callback(
+    [Output("debtors-deposit-range-picker-container", "style"),
+     Output("debtors-deposit-week-filter-container", "style"),
+     Output("debtors-deposit-week-picker-container", "style")],
+    [Input("debtors-deposit-period-type", "value"), Input("debtors-deposit-week-filter", "value")],
+    prevent_initial_call=False
+)
+def toggle_debtors_deposit_weekly_picker(period_type, week_filter):
+    if period_type == "Weekly":
+        if week_filter == "Custom":
+            return {"display": "none"}, {}, {}
+        return {"display": "none"}, {}, {"display": "none"}
+    return {}, {"display": "none"}, {"display": "none"}
+
+
+@callback(
+   [Output("debtors-activities-range-picker-container", "style"),
+    Output("debtors-activities-week-filter-container", "style"),
+    Output("debtors-activities-week-picker-container", "style")],
+   [Input("debtors-activities-period-type", "value"), Input("debtors-activities-week-filter", "value")],
+   prevent_initial_call=False
+)
+def toggle_debtors_activities_weekly_picker(period_type, week_filter):
+   if period_type == "Weekly":
+       if week_filter == "Custom":
+           return {"display": "none"}, {}, {}
+       return {"display": "none"}, {}, {"display": "none"}
+   return {}, {"display": "none"}, {"display": "none"}
+
+
+@callback(
+    [Output("debtors-activities-week-start", "date"), Output("debtors-activities-week-end", "date")],
+    [Input("debtors-activities-year", "value"), Input("debtors-activities-month", "value"), Input("debtors-activities-period-type", "value"), Input("debtors-activities-week-filter", "value")],
+    prevent_initial_call=False
+)
+def adjust_debtors_activities_week_picker(selected_year, selected_month, period_type, week_filter):
+    """Set sensible defaults for the activities week pickers constrained to the selected month/year.
+    If month is 'All' or not provided, default to current week."""
+    try:
+        today = datetime.date.today()
+        # determine year
+        try:
+            year_int = int(selected_year) if selected_year not in (None, "") else today.year
+        except Exception:
+            year_int = today.year
+
+        if selected_month in (None, "All", ""):
+            start, end = get_week_bounds(today)
+        else:
+            try:
+                month_int = int(selected_month)
+                month_first = datetime.date(year_int, month_int, 1)
+                # last day of month
+                month_last = (month_first.replace(day=1) + relativedelta(months=1)) - datetime.timedelta(days=1)
+                # first Monday on or after month_first
+                offset = (0 - month_first.weekday()) % 7
+                start_candidate = month_first + datetime.timedelta(days=offset)
+                if start_candidate > month_last:
+                    # fallback to first of month
+                    start_candidate = month_first
+                end_candidate = start_candidate + datetime.timedelta(days=6)
+                if end_candidate > month_last:
+                    end_candidate = month_last
+                start, end = start_candidate, end_candidate
+            except Exception:
+                start, end = get_week_bounds(today)
+
+        return start.strftime('%Y-%m-%d'), end.strftime('%Y-%m-%d')
+    except Exception:
+        s, e = get_week_bounds(datetime.date.today())
+        return s.strftime('%Y-%m-%d'), e.strftime('%Y-%m-%d')
+
+
+@callback(
+    [Output("debtors-deposit-week-start", "date"), Output("debtors-deposit-week-end", "date")],
+    [Input("debtors-deposit-year", "value"), Input("debtors-deposit-month", "value"), Input("debtors-deposit-period-type", "value"), Input("debtors-deposit-week-filter", "value")],
+    prevent_initial_call=False
+)
+def adjust_debtors_deposit_week_picker(selected_year, selected_month, period_type, week_filter):
+    """Set sensible defaults for the deposit week pickers constrained to the selected month/year.
+    If month is 'All' or not provided, default to current week."""
+    try:
+        today = datetime.date.today()
+        try:
+            year_int = int(selected_year) if selected_year not in (None, "") else today.year
+        except Exception:
+            year_int = today.year
+
+        if selected_month in (None, "All", ""):
+            start, end = get_week_bounds(today)
+        else:
+            try:
+                month_int = int(selected_month)
+                month_first = datetime.date(year_int, month_int, 1)
+                month_last = (month_first.replace(day=1) + relativedelta(months=1)) - datetime.timedelta(days=1)
+                offset = (0 - month_first.weekday()) % 7
+                start_candidate = month_first + datetime.timedelta(days=offset)
+                if start_candidate > month_last:
+                    start_candidate = month_first
+                end_candidate = start_candidate + datetime.timedelta(days=6)
+                if end_candidate > month_last:
+                    end_candidate = month_last
+                start, end = start_candidate, end_candidate
+            except Exception:
+                start, end = get_week_bounds(today)
+
+        return start.strftime('%Y-%m-%d'), end.strftime('%Y-%m-%d')
+    except Exception:
+        s, e = get_week_bounds(datetime.date.today())
+        return s.strftime('%Y-%m-%d'), e.strftime('%Y-%m-%d')
+
+
+@callback(
+        [Output("debtors-deposit-period-start", "date"), Output("debtors-deposit-period-end", "date")],
+        [Input("debtors-deposit-period-type", "value"),
+         Input("debtors-deposit-year", "value"),
+         Input("debtors-deposit-month", "value")],
+        prevent_initial_call=False
+)
+def update_debtors_deposit_period_range(period_type, deposit_year, deposit_month):
+        start_date, end_date = get_period_picker_default_range(period_type, deposit_year, deposit_month)
+        if start_date is None or end_date is None:
+            today = datetime.date.today().strftime('%Y-%m-%d')
+            return today, today
+        return start_date, end_date
+
+
+@callback(
+        [Output("debtors-activities-start-date", "date"), Output("debtors-activities-end-date", "date")],
+        [Input("debtors-activities-period-type", "value"),
+         Input("debtors-activities-year", "value"),
+         Input("debtors-activities-month", "value")],
+        prevent_initial_call=False
+)
+def update_debtors_activities_period_range(period_type, selected_year, selected_month):
+        start_date, end_date = get_period_picker_default_range(period_type, selected_year, selected_month)
+        if start_date is None or end_date is None:
+            today = datetime.date.today().strftime('%Y-%m-%d')
+            return today, today
+        return start_date, end_date
 
 
 def build_instalments_activity_query(start_date, end_date, project_id=1):
@@ -2207,7 +2696,7 @@ def build_instalments_activity_query(start_date, end_date, project_id=1):
         LEFT JOIN projects p ON p.id = aa.project_id
         LEFT JOIN paid_transactions pt ON pt.customer_account_id = aa.customer_account_id
         WHERE COALESCE(aa.title, '') = 'Instalments'
-          AND aa.bal_30 > 0
+          AND aa.bal_30 != 0
         GROUP BY COALESCE(p.name, 'Unknown')
 
         UNION ALL
@@ -2337,24 +2826,45 @@ def build_instalments_activity_groups(rows):
      Output("debtors-activities-csv-btn", "href")],
     [Input("debtors-refresh-btn", "n_clicks"),
      Input("debtors-preload-store", "data"),
+     Input("debtors-activities-period-type", "value"),
+     Input("debtors-activities-week-filter", "value"),
      Input("debtors-activities-start-date", "date"),
-     Input("debtors-activities-end-date", "date")],
+     Input("debtors-activities-end-date", "date"),
+     Input("debtors-activities-week-start", "date"),
+     Input("debtors-activities-week-end", "date"),
+     Input("debtors-activities-year", "value"),
+     Input("debtors-activities-month", "value")],
     prevent_initial_call=False
 )
-def update_debtors_activities_instalments(n_clicks, preload_data, period_start, period_end):
+def update_debtors_activities_instalments(n_clicks, preload_data, period_type, activities_week_filter, period_start, period_end, week_start, week_end, selected_year, selected_month):
     engine = get_user_db_engine()
     if not engine:
         return [], ""
 
     try:
-        start_date_value = parse_date_value(period_start) or datetime.date.today()
-        end_date_value = parse_date_value(period_end) or datetime.date.today()
-        if start_date_value > end_date_value:
-            start_date_value, end_date_value = end_date_value, start_date_value
+        # Resolve the selected period (supports Yearly/Monthly/Weekly with optional year/month context)
+        start_date_value, end_date_value = get_selected_period_range(
+            period_type,
+            period_start,
+            period_end,
+            week_start,
+            week_end,
+            selected_year,
+            selected_month,
+            week_filter=activities_week_filter
+        )
 
+        # compute previous contiguous period of same length
+        period_days = (end_date_value - start_date_value).days + 1
+        prev_end = start_date_value - datetime.timedelta(days=1)
+        prev_start = prev_end - datetime.timedelta(days=period_days - 1)
+
+        # Build queries for current and previous ranges
         query = build_instalments_activity_query(start_date_value, end_date_value, project_id=1)
+        prev_query = build_instalments_activity_query(prev_start, prev_end, project_id=1)
 
         with engine.connect() as conn:
+            # current
             result = conn.execute(
                 text(query),
                 {
@@ -2373,15 +2883,122 @@ def update_debtors_activities_instalments(n_clicks, preload_data, period_start, 
                 for row in result.fetchall()
             ]
 
+            # previous
+            prev_result = conn.execute(
+                text(prev_query),
+                {
+                    "start_date": prev_start.strftime('%Y-%m-%d'),
+                    "end_date": prev_end.strftime('%Y-%m-%d'),
+                    "project_id": 1
+                }
+            )
+            prev_rows = [
+                {
+                    'project_name': row[0] or 'Unknown',
+                    'bracket': row[1],
+                    'customer_count': int(row[2]) if row[2] is not None else 0,
+                    'paid_count': int(row[3]) if row[3] is not None else 0
+                }
+                for row in prev_result.fetchall()
+            ]
+
+            # build prev map keyed by (project_name, bracket)
+            prev_map = {}
+            for pr in prev_rows:
+                prev_map[(pr['project_name'], pr['bracket'])] = pr
+
             grouped = build_instalments_activity_groups(rows)
-            csv_href = generate_csv_download(pd.DataFrame(rows)) if rows else ""
+
+            # Build a detailed per-stand CSV containing balance buckets so the CSV shows stands with bal_30..bal_120_plus
+            flat_rows = []
+            try:
+                stand_query = text(
+                    """
+                    SELECT
+                      COALESCE(p.name, 'Unknown') AS project_name,
+                      COALESCE(ca.account_number, '') AS account_number,
+                      COALESCE(aa.bal_30, 0) AS bal_30,
+                      COALESCE(aa.bal_60, 0) AS bal_60,
+                      COALESCE(aa.bal_90, 0) AS bal_90,
+                      COALESCE(aa.bal_120, 0) AS bal_120,
+                      COALESCE(aa.bal_120_plus, 0) AS bal_120_plus
+                    FROM ageing_analyses aa
+                    LEFT JOIN projects p ON p.id = aa.project_id
+                    LEFT JOIN customer_accounts ca ON ca.id = aa.customer_account_id
+                    WHERE COALESCE(aa.title, '') = 'Instalments'
+                    AND (
+                      COALESCE(aa.bal_30, 0) <> 0 OR
+                      COALESCE(aa.bal_60, 0) <> 0 OR
+                      COALESCE(aa.bal_90, 0) <> 0 OR
+                      COALESCE(aa.bal_120, 0) <> 0 OR
+                      COALESCE(aa.bal_120_plus, 0) <> 0
+                    )
+                    AND (:project_id IS NULL OR aa.project_id = :project_id)
+                    """
+                )
+                stand_rows = conn.execute(stand_query, {"project_id": 1}).mappings().all()
+                df_stands = pd.DataFrame(stand_rows)
+                if not df_stands.empty:
+                    # Ensure numeric columns are numeric (no currency formatting in CSV)
+                    for c in ['bal_30', 'bal_60', 'bal_90', 'bal_120', 'bal_120_plus']:
+                      if c in df_stands.columns:
+                          df_stands[c] = pd.to_numeric(df_stands[c], errors='coerce').fillna(0)
+                    csv_href = generate_csv_download(df_stands)
+                else:
+                    csv_href = ""
+            except Exception:
+                # Fallback to aggregated rows CSV (include previous period columns when available)
+                # Build flat_rows from grouped + prev_map
+                for proj, proj_rows in grouped.items():
+                    for r in proj_rows:
+                      key = (proj, r.get('bracket'))
+                      prev = prev_map.get(key, {})
+                      cust_curr = int(r.get('customer_count') or 0)
+                      cust_prev = int(prev.get('customer_count') or 0)
+                      paid_curr = int(r.get('paid_count') or 0)
+                      paid_prev = int(prev.get('paid_count') or 0)
+                      merged = {
+                          'project_name': proj,
+                          'bracket': r.get('bracket'),
+                          'customer_count': cust_curr,
+                          'customer_count_prev': cust_prev,
+                          'customer_count_diff': cust_curr - cust_prev,
+                          'paid_count': paid_curr,
+                          'paid_count_prev': paid_prev,
+                          'paid_count_diff': paid_curr - paid_prev
+                      }
+                      flat_rows.append(merged)
+                csv_href = generate_csv_download(pd.DataFrame(flat_rows)) if flat_rows else ""
+
             if not grouped:
                 return [html.Div([html.P("No instalment activity found", className="text-muted mb-0")])], csv_href
 
             children = []
             for project_name in sorted(grouped):
                 project_rows = grouped[project_name]
-                project_rows = sorted(project_rows, key=lambda row: {
+                merged_project_rows = []
+                for r in project_rows:
+                    key = (project_name, r.get('bracket'))
+                    prev = prev_map.get(key, {})
+                    cust_curr = int(r.get('customer_count') or 0)
+                    cust_prev = int(prev.get('customer_count') or 0)
+                    paid_curr = int(r.get('paid_count') or 0)
+                    paid_prev = int(prev.get('paid_count') or 0)
+
+                    merged = {
+                      'bracket': r.get('bracket'),
+                      'customer_count': cust_curr,
+                      'customer_count_prev': cust_prev,
+                      'customer_count_diff': cust_curr - cust_prev,
+                      'paid_count': paid_curr,
+                      'paid_count_prev': paid_prev,
+                      'paid_count_diff': paid_curr - paid_prev
+                    }
+                    merged_project_rows.append(merged)
+                    flat_rows.append(dict(project_name=project_name, **merged))
+
+                # sort per existing order
+                merged_project_rows = sorted(merged_project_rows, key=lambda row: {
                     'bal_30': 0,
                     'bal_60': 1,
                     'bal_90': 2,
@@ -2391,25 +3008,34 @@ def update_debtors_activities_instalments(n_clicks, preload_data, period_start, 
                     'Net debtors on deposit': 6,
                     'Net Debtors on Instalments': 7,
                 }.get(row.get('bracket'), 99))
+
                 children.append(
                     html.Div([
-                        html.H6(project_name, className="fw-bold mt-3 mb-2"),
-                        dash_table.DataTable(
-                            columns=[
-                                {"name": "Ageing Bracket", "id": "bracket"},
-                                {"name": "Customer Count", "id": "customer_count"},
-                                {"name": "Paid", "id": "paid_count"}
-                            ],
-                            data=project_rows,
-                            virtualization=True,
-                            fixed_rows={"headers": True},
-                            style_table={"maxHeight": "250px", "overflowY": "auto", "overflowX": "auto"},
-                            style_cell={"textAlign": "left", "padding": "8px", "backgroundColor": "white", "color": "#212529", "fontSize": "0.85rem"},
-                            style_header={"backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
-                            style_data_conditional=[{"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}]
-                        )
+                      html.H6(project_name, className="fw-bold mt-3 mb-2"),
+                      dash_table.DataTable(
+                          columns=[
+                              {"name": "Ageing Bracket", "id": "bracket"},
+                              {"name": "Customer Count", "id": "customer_count"},
+                              {"name": "Customer Count (Prev)", "id": "customer_count_prev"},
+                              {"name": "Count Diff", "id": "customer_count_diff"},
+                              {"name": "Paid", "id": "paid_count"},
+                              {"name": "Paid (Prev)", "id": "paid_count_prev"},
+                              {"name": "Paid Diff", "id": "paid_count_diff"}
+                          ],
+                          data=merged_project_rows,
+                          virtualization=True,
+                          fixed_rows={"headers": True},
+                          style_table={"maxHeight": "250px", "overflowY": "auto", "overflowX": "auto"},
+                          style_cell={"textAlign": "left", "padding": "8px", "backgroundColor": "white", "color": "#212529", "fontSize": "0.85rem"},
+                          style_header={"backgroundColor": "#092f53", "color": "white", "fontWeight": "bold", "border": "1px solid #ddd", "textAlign": "left"},
+                          style_data_conditional=[{"if": {"row_index": "odd"}, "backgroundColor": "rgb(248, 248, 248)"}]
+                      )
                     ], className="mb-3")
                 )
+
+            # if we built flat_rows above, ensure csv_href uses it (overrides previous detailed csv result)
+            if flat_rows:
+                csv_href = generate_csv_download(pd.DataFrame(flat_rows))
 
             return children, csv_href
 

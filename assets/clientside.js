@@ -14,6 +14,7 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
     toggleSidebar: function(n_clicks, sidebar_expanded) {
         const sidebar = document.getElementById('main-sidebar');
         const isMobile = window.innerWidth <= 768;
+        const isHomepage = window.location.pathname === '/';
         const isInitial = n_clicks === undefined || n_clicks === null || n_clicks === 0;
         let newSidebarStyle;
         let newContentStyle;
@@ -21,8 +22,9 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
         let navClasses;
 
         if (isInitial) {
-            if (isMobile) {
+            if (isMobile || isHomepage) {
                 newSidebarStyle = {
+                    display: 'none',
                     position: 'fixed',
                     width: '100%',
                     left: '0',
@@ -61,7 +63,7 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
                 newSidebarStyle,
                 newContentStyle,
                 newSidebarState,
-                navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses
+                navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses
             ];
         }
 
@@ -73,6 +75,7 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
 
             if (menuOpen) {
                 newSidebarStyle = {
+                    display: 'block',
                     position: 'fixed',
                     width: '100%',
                     left: '0',
@@ -90,6 +93,7 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
                 };
             } else {
                 newSidebarStyle = {
+                    display: 'none',
                     position: 'fixed',
                     width: '100%',
                     left: '0',
@@ -132,14 +136,35 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
             newSidebarState = false;
             navClasses = 'nav-text';
         } else {
-            newSidebarStyle = {
-                width: '60px',
-                zIndex: 1000,
-                transition: 'all 0.3s',
-                top: '40px',
-                backgroundColor: '#092F53'
-            };
-            newContentStyle = {marginLeft: '60px', marginTop: '40px', minHeight: 'calc(100vh - 60px)', transition: 'margin-left 0.3s'};
+            if (isHomepage) {
+                newSidebarStyle = {
+                    display: 'none',
+                    position: 'fixed',
+                    width: '100%',
+                    left: '0',
+                    right: '0',
+                    top: '40px',
+                    height: 'auto',
+                    maxHeight: '0',
+                    overflow: 'hidden',
+                    opacity: 0,
+                    transform: 'translateY(-10px)',
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                    background: 'linear-gradient(135deg, #111d31 0%, #2c5aa0 100%)'
+                };
+                newContentStyle = {marginLeft: '0', marginTop: '40px', minHeight: 'calc(100vh - 60px)', transition: 'margin-left 0.3s'};
+            } else {
+                newSidebarStyle = {
+                    width: '60px',
+                    zIndex: 1000,
+                    transition: 'all 0.3s',
+                    top: '40px',
+                    backgroundColor: '#092F53'
+                };
+                newContentStyle = {marginLeft: '60px', marginTop: '40px', minHeight: 'calc(100vh - 60px)', transition: 'margin-left 0.3s'};
+            }
             newSidebarState = true;
             navClasses = 'd-none';
         }
@@ -148,7 +173,7 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
             newSidebarStyle,
             newContentStyle,
             newSidebarState,
-            navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses
+            navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses, navClasses
         ];
     },
 
@@ -158,11 +183,15 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
         if (window.innerWidth <= 768) {
             const sidebar = document.getElementById('main-sidebar');
             const navLinks = document.querySelectorAll('#main-sidebar .nav-link');
-            
+             
             navLinks.forEach(link => {
                 link.addEventListener('click', function() {
                     if (sidebar) {
                         sidebar.classList.remove('mobile-nav-open');
+                        sidebar.style.display = 'none';
+                        sidebar.style.maxHeight = '0';
+                        sidebar.style.opacity = '0';
+                        sidebar.style.transform = 'translateY(-10px)';
                     }
                 });
             });
@@ -174,14 +203,18 @@ window.dash_clientside.clientside = Object.assign(window.dash_clientside.clients
     closeMobileNavOnOutsideClick: function() {
         const sidebar = document.getElementById('main-sidebar');
         const toggleBtn = document.getElementById('sidebar-toggle');
-        
+         
         if (sidebar && toggleBtn) {
             document.addEventListener('click', function(event) {
                 const isClickInsideSidebar = sidebar.contains(event.target);
                 const isClickOnToggle = toggleBtn.contains(event.target);
-                
+                 
                 if (!isClickInsideSidebar && !isClickOnToggle && window.innerWidth <= 768) {
                     sidebar.classList.remove('mobile-nav-open');
+                    sidebar.style.display = 'none';
+                    sidebar.style.maxHeight = '0';
+                    sidebar.style.opacity = '0';
+                    sidebar.style.transform = 'translateY(-10px)';
                 }
             });
         }

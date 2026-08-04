@@ -10,6 +10,7 @@ layout = html.Div([
             autoPlay=True,
             loop=True,
             muted=True,
+            
             style={
                 "position": "absolute",
                 "top": 0,
@@ -27,7 +28,7 @@ layout = html.Div([
             "left": 0,
             "width": "100%",
             "height": "100%",
-            "backgroundColor": "rgba(0, 0, 0, 0.4)",
+            "backgroundColor": "rgba(0, 0, 0, 0.7)",
             "zIndex": 1
         }),
         html.Div([
@@ -36,12 +37,12 @@ layout = html.Div([
                     dbc.Col([
                         html.H1([
                             html.Span("Welcome to ", style={"color": "#ffffff"}),
-                            html.Span("AIBES ANALYTICS", style={"color": "#0defdc"})
+                            html.Span("AIBES ANALYTICS", style={"color": "#12D7DE"})
                         ], className="display-4 fw-bold mb-4"),
                         html.P([
                             "Your comprehensive solution for real estate data analysis, ",
                             "land bank management, and business intelligence reporting."
-                        ], className="lead mb-4", style={"color": "rgba(255, 255, 255, 0.9)"}),
+                        ], className="fw-bold mb-4", style={"color": "rgba(255, 255, 255, 0.9)"}),
                         dbc.Button([
                             "Get Started",
                             html.I(className="fas fa-arrow-right ms-2")
