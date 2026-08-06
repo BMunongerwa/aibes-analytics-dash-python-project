@@ -296,43 +296,54 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         'Value of Invoice': 0.0,
         'Amount': 0.0
     }
-    try:
-        deposit_sql = f"""
-        WITH ranked_transactions AS (
+    new_part_deposit_analysis_values = {
+        'count': 0,
+        'Paid': 0,
+        'Value of Invoice': 0.0,
+        'Amount': 0.0
+    }
+
+    def _load_deposit_analysis(payment_category_filter, target_values):
+        try:
+            deposit_sql = f"""
+            WITH ranked_transactions AS (
+                SELECT 
+                    t.*,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY customer_account_id
+                        ORDER BY transaction_date DESC
+                    ) AS row_num
+                FROM aibesleengate.transactions t
+                WHERE transaction_date >= :start_date
+                  AND transaction_date <= :end_date
+                  AND deleted = 0
+                  AND posted = 0
+                  AND transaction_type_id = 3
+                  AND {payment_category_filter}
+                  {project_where_txn}
+            )
             SELECT 
-                t.*,
-                ROW_NUMBER() OVER (
-                    PARTITION BY customer_account_id
-                    ORDER BY transaction_date DESC
-                ) AS row_num
-            FROM aibesleengate.transactions t
-            WHERE transaction_date >= :start_date
-              AND transaction_date <= :end_date
-              AND deleted = 0
-              AND posted = 0
-              AND transaction_type_id = 3
-              AND payment_category_id IN (3,4)
-              {project_where_txn}
-        )
-        SELECT 
-            COUNT(*) AS count,
-            COUNT(*) AS Paid,
-            COALESCE(SUM(ca.stand_value), 0) AS `Value of Invoice`,
-            COALESCE(SUM(rt.amount), 0) AS Amount
-        FROM ranked_transactions rt
-        LEFT JOIN aibesleengate.customer_accounts ca
-            ON ca.id = rt.customer_account_id
-        WHERE rt.row_num = 1;
-        """
-        deposit_df = pd.read_sql(text(deposit_sql), engine, params=params)
-        if deposit_df is not None and not deposit_df.empty:
-            deposit_row = deposit_df.iloc[0]
-            deposit_analysis_values['count'] = int(deposit_row['count']) if 'count' in deposit_row and deposit_row['count'] is not None else 0
-            deposit_analysis_values['Paid'] = int(deposit_row['Paid']) if 'Paid' in deposit_row and deposit_row['Paid'] is not None else 0
-            deposit_analysis_values['Value of Invoice'] = float(deposit_row['Value of Invoice']) if 'Value of Invoice' in deposit_row and deposit_row['Value of Invoice'] is not None else 0.0
-            deposit_analysis_values['Amount'] = float(deposit_row['Amount']) if 'Amount' in deposit_row and deposit_row['Amount'] is not None else 0.0
-    except Exception as e:
-        print(f"Error running debtors deposit analysis query: {e}")
+                COUNT(*) AS count,
+                COUNT(*) AS Paid,
+                COALESCE(SUM(ca.stand_value), 0) AS `Value of Invoice`,
+                COALESCE(SUM(rt.amount), 0) AS Amount
+            FROM ranked_transactions rt
+            LEFT JOIN aibesleengate.customer_accounts ca
+                ON ca.id = rt.customer_account_id
+            WHERE rt.row_num = 1;
+            """
+            deposit_df = pd.read_sql(text(deposit_sql), engine, params=params)
+            if deposit_df is not None and not deposit_df.empty:
+                deposit_row = deposit_df.iloc[0]
+                target_values['count'] = int(deposit_row['count']) if 'count' in deposit_row and deposit_row['count'] is not None else 0
+                target_values['Paid'] = int(deposit_row['Paid']) if 'Paid' in deposit_row and deposit_row['Paid'] is not None else 0
+                target_values['Value of Invoice'] = float(deposit_row['Value of Invoice']) if 'Value of Invoice' in deposit_row and deposit_row['Value of Invoice'] is not None else 0.0
+                target_values['Amount'] = float(deposit_row['Amount']) if 'Amount' in deposit_row and deposit_row['Amount'] is not None else 0.0
+        except Exception as e:
+            print(f"Error running debtors deposit analysis query: {e}")
+
+    _load_deposit_analysis('payment_category_id IN (3,4)', deposit_analysis_values)
+    _load_deposit_analysis('payment_category_id = 2', new_part_deposit_analysis_values)
 
     if df is None or df.empty:
         deposit_analysis_card = dbc.Card([
@@ -640,19 +651,30 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                     html.Thead(
                         html.Tr([
                             html.Th('Analysis'),
-                            html.Th('Count'),
-                            html.Th('Paid'),
-                            html.Th('Value of Invoice'),
-                            html.Th('Amount'),
+                            html.Th('Existing Deposit'),
+                            html.Th('New Part Deposit'),
                         ])
                     ),
                     html.Tbody([
                         html.Tr([
-                            html.Th('Existing Deposit'),
+                            html.Th('Count'),
                             html.Td(f"{deposit_analysis_values['count']:,}"),
+                            html.Td(f"{new_part_deposit_analysis_values['count']:,}"),
+                        ]),
+                        html.Tr([
+                            html.Th('Paid'),
                             html.Td(f"{deposit_analysis_values['Paid']:,}"),
+                            html.Td(f"{new_part_deposit_analysis_values['Paid']:,}"),
+                        ]),
+                        html.Tr([
+                            html.Th('Value of Invoice'),
                             html.Td(f"{deposit_analysis_values['Value of Invoice']:,.2f}"),
+                            html.Td(f"{new_part_deposit_analysis_values['Value of Invoice']:,.2f}"),
+                        ]),
+                        html.Tr([
+                            html.Th('Amount'),
                             html.Td(f"{deposit_analysis_values['Amount']:,.2f}"),
+                            html.Td(f"{new_part_deposit_analysis_values['Amount']:,.2f}"),
                         ])
                     ])
                 ],
