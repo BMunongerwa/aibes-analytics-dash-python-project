@@ -32,34 +32,44 @@ layout = html.Div([
                 dbc.Card([
                     dbc.CardBody([
                         dbc.Row([
-                            dbc.Col([
-                                html.Small([html.I(className="fas fa-building me-1"), "Project"] , className='text-muted mb-1 d-block fw-bold'),
-                                dcc.Dropdown(
-                                    id='ageing-new-project-dropdown',
-                                    options=[{'label': 'All', 'value': 'All'}],
-                                    value='All',
-                                    clearable=False,
-                                    className='modern-dropdown'
-                                )
-                            ], width=12, md=4),
+                            dbc.Col(
+                                dbc.Button(html.I(className="fas fa-filter"), id='ageing-filter-toggle-btn', color='secondary', size='sm', title='Toggle filters'),
+                                width='auto'
+                            )
+                        ], className='mb-3'),
+                        dbc.Collapse(
+                            dbc.Row([
+                                dbc.Col([
+                                    html.Small([html.I(className="fas fa-building me-1"), "Project"] , className='text-muted mb-1 d-block fw-bold'),
+                                    dcc.Dropdown(
+                                        id='ageing-new-project-dropdown',
+                                        options=[{'label': 'All', 'value': 'All'}],
+                                        value='All',
+                                        clearable=False,
+                                        className='modern-dropdown'
+                                    )
+                                ], width=12, md=4),
 
-                            dbc.Col([
-                                html.Small([html.I(className="fas fa-calendar-alt me-1"), "Due Date Range"] , className='text-muted mb-1 d-block fw-bold'),
-                                dcc.DatePickerRange(
-                                    id='ageing-debtors-due-range',
-                                    start_date=None,
-                                    end_date=None,
-                                    min_date_allowed=datetime.datetime(2000,1,1),
-                                    max_date_allowed=datetime.datetime.now(),
-                                    display_format='YYYY-MM-DD',
-                                    clearable=True
-                                )
-                            ], width=12, md=5),
+                                dbc.Col([
+                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Due Date Range"] , className='text-muted mb-1 d-block fw-bold'),
+                                    dcc.DatePickerRange(
+                                        id='ageing-debtors-due-range',
+                                        start_date=None,
+                                        end_date=None,
+                                        min_date_allowed=datetime.datetime(2000,1,1),
+                                        max_date_allowed=datetime.datetime.now(),
+                                        display_format='YYYY-MM-DD',
+                                        clearable=True
+                                    )
+                                ], width=12, md=5),
 
-                            dbc.Col([
-                                dbc.Button([html.I(className='fas fa-sync-alt me-2'), 'Refresh'], id='ageing-new-refresh-btn', color='primary', className='w-100')
-                            ], width=12, md=3)
-                        ], className='g-3')
+                                dbc.Col([
+                                    dbc.Button([html.I(className='fas fa-sync-alt me-2'), 'Refresh'], id='ageing-new-refresh-btn', color='primary', className='w-100')
+                                ], width=12, md=3)
+                            ], className='g-3'),
+                            id='ageing-filter-collapse',
+                            is_open=False
+                        )
                     ])
                 ], style={"minHeight": "400px"})
             ], className='shadow-sm mb-4')
@@ -810,6 +820,17 @@ def _send_csv_with_heading(df, filename, heading_lines):
         buffer.write(line + '\n')
     df.to_csv(buffer, index=False)
     return dcc.send_string(buffer.getvalue(), filename)
+
+
+@callback(
+    Output('ageing-filter-collapse', 'is_open'),
+    Input('ageing-filter-toggle-btn', 'n_clicks'),
+    State('ageing-filter-collapse', 'is_open')
+)
+def toggle_ageing_filter_collapse(n_clicks, is_open):
+    if n_clicks and n_clicks > 0:
+        return not is_open
+    return is_open if is_open is not None else False
 
 
 @callback(
