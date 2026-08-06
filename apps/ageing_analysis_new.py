@@ -805,11 +805,11 @@ def _make_report_heading(report_type, store_data):
 
 
 def _send_csv_with_heading(df, filename, heading_lines):
-    def write_csv(buffer):
-        for line in heading_lines:
-            buffer.write(line + '\n')
-        df.to_csv(buffer, index=False)
-    return dcc.send_data_frame(write_csv, filename)
+    buffer = io.StringIO()
+    for line in heading_lines:
+        buffer.write(line + '\n')
+    df.to_csv(buffer, index=False)
+    return dcc.send_string(buffer.getvalue(), filename)
 
 
 @callback(
