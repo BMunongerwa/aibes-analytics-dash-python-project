@@ -651,29 +651,25 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                     html.Thead(
                         html.Tr([
                             html.Th('Analysis'),
-                            html.Th('Existing Deposit'),
-                            html.Th('New Part Deposit'),
+                            html.Th('Count'),
+                            html.Th('Paid'),
+                            html.Th('Value of Invoice'),
+                            html.Th('Amount'),
                         ])
                     ),
                     html.Tbody([
                         html.Tr([
-                            html.Th('Count'),
+                            html.Th('Existing Deposit'),
                             html.Td(f"{deposit_analysis_values['count']:,}"),
-                            html.Td(f"{new_part_deposit_analysis_values['count']:,}"),
-                        ]),
-                        html.Tr([
-                            html.Th('Paid'),
                             html.Td(f"{deposit_analysis_values['Paid']:,}"),
-                            html.Td(f"{new_part_deposit_analysis_values['Paid']:,}"),
-                        ]),
-                        html.Tr([
-                            html.Th('Value of Invoice'),
                             html.Td(f"{deposit_analysis_values['Value of Invoice']:,.2f}"),
-                            html.Td(f"{new_part_deposit_analysis_values['Value of Invoice']:,.2f}"),
+                            html.Td(f"{deposit_analysis_values['Amount']:,.2f}"),
                         ]),
                         html.Tr([
-                            html.Th('Amount'),
-                            html.Td(f"{deposit_analysis_values['Amount']:,.2f}"),
+                            html.Th('New Part Deposit'),
+                            html.Td(f"{new_part_deposit_analysis_values['count']:,}"),
+                            html.Td(f"{new_part_deposit_analysis_values['Paid']:,}"),
+                            html.Td(f"{new_part_deposit_analysis_values['Value of Invoice']:,.2f}"),
                             html.Td(f"{new_part_deposit_analysis_values['Amount']:,.2f}"),
                         ])
                     ])
