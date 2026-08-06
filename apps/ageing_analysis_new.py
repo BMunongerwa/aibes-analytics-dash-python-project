@@ -567,11 +567,74 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
     ], className='shadow-sm mb-4')
 
 
-    # Container to render the totals card first then the bracket card below it with spacing
+    # Debtors Deposit Analysis: compute using latest transaction per customer in selected period
+    try:
+        deposit_params = {'start_date': s_date, 'end_date': e_date}
+        proj_where = ''
+        if project_value and project_value != 'All':
+            proj_where = 'AND t.project_id = :proj_id'
+            deposit_params['proj_id'] = project_value
+
+        sql_deposit = f"""
+        WITH ranked_transactions AS (
+            SELECT 
+                t.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY customer_account_id
+                    ORDER BY transaction_date DESC
+                ) AS row_num
+            FROM transactions t
+            WHERE transaction_date >= :start_date
+              AND transaction_date <= :end_date
+              AND deleted = 0
+              AND posted = 0
+              AND transaction_type_id = 3
+              AND payment_category_id IN (3,4)
+              {proj_where}
+        )
+        SELECT 
+            COUNT(*) AS count,
+            COUNT(*) AS Paid,
+            COALESCE(SUM(ca.stand_value), 0) AS value_of_invoice,
+            COALESCE(SUM(rt.amount), 0) AS amount
+        FROM ranked_transactions rt
+        LEFT JOIN customer_accounts ca
+            ON ca.id = rt.customer_account_id
+        WHERE rt.row_num = 1;
+        """
+
+        with engine.connect() as conn:
+            res_dep = conn.execute(text(sql_deposit), deposit_params)
+            row_dep = res_dep.mappings().first()
+
+        existing_count = int(row_dep['count']) if row_dep and 'count' in row_dep.keys() else 0
+        existing_paid = int(row_dep['Paid']) if row_dep and 'Paid' in row_dep.keys() else 0
+        value_of_invoice = float(row_dep['value_of_invoice']) if row_dep and 'value_of_invoice' in row_dep.keys() else 0.0
+        amount_sum = float(row_dep['amount']) if row_dep and 'amount' in row_dep.keys() else 0.0
+    except Exception as e:
+        print(f"Error fetching deposit analysis: {e}")
+        existing_count = existing_paid = 0
+        value_of_invoice = amount_sum = 0.0
+
+    debtor_deposit_analysis_card = dbc.Card([
+        dbc.CardHeader(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
+        dbc.CardBody([
+            dbc.Table([
+                html.Thead(html.Tr([html.Th('Analysis'), html.Th('Count'), html.Th('Paid'), html.Th('Value of Invoice'), html.Th('Amount')])),
+                html.Tbody([
+                    html.Tr([html.Th('Existing Deposit'), html.Td(f"{existing_count:,}"), html.Td(f"{existing_paid:,}"), html.Td(f"{value_of_invoice:,.2f}"), html.Td(f"{amount_sum:,.2f}"))
+                ])
+            ], bordered=True, hover=True, size='sm', className='mb-0')
+        ])
+    ], className='shadow-sm mb-4')
+
+    # Container to render the totals card first then the bracket card and deposit analysis card below it with spacing
     totals_container = html.Div([
         totals_card,
         html.Div(style={'height': '16px'}),
-        debtor_instalments_bracket_card
+        debtor_instalments_bracket_card,
+        html.Div(style={'height': '16px'}),
+        debtor_deposit_analysis_card
     ])
 
     return data, columns, totals_container
