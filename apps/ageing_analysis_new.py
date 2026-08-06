@@ -302,6 +302,12 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         'Value of Invoice': 0.0,
         'Amount': 0.0
     }
+    new_full_deposit_analysis_values = {
+        'count': 0,
+        'Paid': 0,
+        'Value of Invoice': 0.0,
+        'Amount': 0.0
+    }
 
     def _load_deposit_analysis(payment_category_filter, target_values):
         try:
@@ -344,6 +350,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
 
     _load_deposit_analysis('payment_category_id IN (3,4)', deposit_analysis_values)
     _load_deposit_analysis('payment_category_id = 2', new_part_deposit_analysis_values)
+    _load_deposit_analysis('payment_category_id IN (9,10)', new_full_deposit_analysis_values)
 
     if df is None or df.empty:
         deposit_analysis_card = dbc.Card([
@@ -671,6 +678,13 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                             html.Td(f"{new_part_deposit_analysis_values['Paid']:,}"),
                             html.Td(f"{new_part_deposit_analysis_values['Value of Invoice']:,.2f}"),
                             html.Td(f"{new_part_deposit_analysis_values['Amount']:,.2f}"),
+                        ]),
+                        html.Tr([
+                            html.Th('New Full Deposit'),
+                            html.Td(f"{new_full_deposit_analysis_values['count']:,}"),
+                            html.Td(f"{new_full_deposit_analysis_values['Paid']:,}"),
+                            html.Td(f"{new_full_deposit_analysis_values['Value of Invoice']:,.2f}"),
+                            html.Td(f"{new_full_deposit_analysis_values['Amount']:,.2f}"),
                         ])
                     ])
                 ],
