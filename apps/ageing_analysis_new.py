@@ -83,7 +83,8 @@ layout = html.Div([
                         ]
                     )
                     ]),
-                    html.Div(id='debtors-list-totals-container', className='mt-3')
+                    html.Div(id='debtors-list-totals-container', className='mt-3'),
+                    html.Div(id='debtors-deposit-analysis-container', className='mt-3')
                 ], width=12)
             ])
     ], fluid=True)
@@ -158,6 +159,7 @@ def populate_due_date_range(pathname):
     Output('debtors-list-table', 'data', allow_duplicate=True),
     Output('debtors-list-table', 'columns', allow_duplicate=True),
     Output('debtors-list-totals-container', 'children'),
+    Output('debtors-deposit-analysis-container', 'children'),
     Input('ageing-new-refresh-btn', 'n_clicks'),
     Input('url', 'pathname'),
     State('ageing-debtors-due-range', 'start_date'),
@@ -189,9 +191,14 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
 
     params = {'start_date': s_date, 'end_date': e_date}
     project_where = ''
+    project_where_txn = ''
     if project_value and project_value != 'All':
         project_where = 'AND d.project_id = :proj_id'
-        params['proj_id'] = project_value
+        project_where_txn = 'AND t.project_id = :proj_id'
+        try:
+            params['proj_id'] = int(project_value)
+        except (TypeError, ValueError):
+            params['proj_id'] = project_value
 
     sql = f"""
     WITH latest_entries AS (
@@ -277,10 +284,62 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         df = pd.read_sql(text(sql), engine, params=params)
     except Exception as e:
         print(f"Error running debtors latest_entries query: {e}")
-        return [], [], html.Div('No data available for the selected range.', className='text-muted')
+        deposit_analysis_card = dbc.Card([
+            dbc.CardHeader(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
+            dbc.CardBody(html.P('No data available for the selected range.', className='text-muted'))
+        ], className='shadow-sm mb-4')
+        return [], [], html.Div('No data available for the selected range.', className='text-muted'), deposit_analysis_card
+
+    deposit_analysis_values = {
+        'count': 0,
+        'Paid': 0,
+        'Value of Invoice': 0.0,
+        'Amount': 0.0
+    }
+    try:
+        deposit_sql = f"""
+        WITH ranked_transactions AS (
+            SELECT 
+                t.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY customer_account_id
+                    ORDER BY transaction_date DESC
+                ) AS row_num
+            FROM aibesleengate.transactions t
+            WHERE transaction_date >= :start_date
+              AND transaction_date <= :end_date
+              AND deleted = 0
+              AND posted = 0
+              AND transaction_type_id = 3
+              AND payment_category_id IN (3,4)
+              {project_where_txn}
+        )
+        SELECT 
+            COUNT(*) AS count,
+            COUNT(*) AS Paid,
+            COALESCE(SUM(ca.stand_value), 0) AS `Value of Invoice`,
+            COALESCE(SUM(rt.amount), 0) AS Amount
+        FROM ranked_transactions rt
+        LEFT JOIN aibesleengate.customer_accounts ca
+            ON ca.id = rt.customer_account_id
+        WHERE rt.row_num = 1;
+        """
+        deposit_df = pd.read_sql(text(deposit_sql), engine, params=params)
+        if deposit_df is not None and not deposit_df.empty:
+            deposit_row = deposit_df.iloc[0]
+            deposit_analysis_values['count'] = int(deposit_row['count']) if 'count' in deposit_row and deposit_row['count'] is not None else 0
+            deposit_analysis_values['Paid'] = int(deposit_row['Paid']) if 'Paid' in deposit_row and deposit_row['Paid'] is not None else 0
+            deposit_analysis_values['Value of Invoice'] = float(deposit_row['Value of Invoice']) if 'Value of Invoice' in deposit_row and deposit_row['Value of Invoice'] is not None else 0.0
+            deposit_analysis_values['Amount'] = float(deposit_row['Amount']) if 'Amount' in deposit_row and deposit_row['Amount'] is not None else 0.0
+    except Exception as e:
+        print(f"Error running debtors deposit analysis query: {e}")
 
     if df is None or df.empty:
-        return [], [], html.Div('No records found for the selected range.', className='text-muted')
+        deposit_analysis_card = dbc.Card([
+            dbc.CardHeader(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
+            dbc.CardBody(html.P('No records found for the selected range.', className='text-muted'))
+        ], className='shadow-sm mb-4')
+        return [], [], html.Div('No records found for the selected range.', className='text-muted'), deposit_analysis_card
 
     # Count special instalments rows before converting date columns
     pending_instalments_mask = (
@@ -573,4 +632,37 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         debtor_instalments_bracket_card
     ])
 
-    return data, columns, totals_container
+    deposit_analysis_card = dbc.Card([
+        dbc.CardHeader(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
+        dbc.CardBody([
+            dbc.Table(
+                [
+                    html.Thead(
+                        html.Tr([
+                            html.Th('Analysis'),
+                            html.Th('Count'),
+                            html.Th('Paid'),
+                            html.Th('Value of Invoice'),
+                            html.Th('Amount'),
+                        ])
+                    ),
+                    html.Tbody([
+                        html.Tr([
+                            html.Th('Existing Deposit'),
+                            html.Td(f"{deposit_analysis_values['count']:,}"),
+                            html.Td(f"{deposit_analysis_values['Paid']:,}"),
+                            html.Td(f"{deposit_analysis_values['Value of Invoice']:,.2f}"),
+                            html.Td(f"{deposit_analysis_values['Amount']:,.2f}"),
+                        ])
+                    ])
+                ],
+                bordered=True,
+                hover=True,
+                responsive=True,
+                size='sm',
+                className='mb-0'
+            )
+        ])
+    ], className='shadow-sm mb-4')
+
+    return data, columns, totals_container, deposit_analysis_card
