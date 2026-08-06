@@ -6,6 +6,7 @@ import pandas as pd
 import datetime
 import builtins
 import dash
+import io
 
 
 # Helper: get DB engine from session
@@ -205,6 +206,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
     params = {'start_date': s_date, 'end_date': e_date}
     project_where = ''
     project_where_txn = ''
+    project_name = 'All Projects'
     if project_value and project_value != 'All':
         project_where = 'AND d.project_id = :proj_id'
         project_where_txn = 'AND t.project_id = :proj_id'
@@ -212,6 +214,16 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             params['proj_id'] = int(project_value)
         except (TypeError, ValueError):
             params['proj_id'] = project_value
+        try:
+            with engine.connect() as conn:
+                proj_q = text('SELECT name FROM projects WHERE id = :proj_id')
+                proj_row = conn.execute(proj_q, {'proj_id': params['proj_id']}).mappings().first()
+            if proj_row and proj_row['name']:
+                project_name = proj_row['name']
+            else:
+                project_name = str(project_value)
+        except Exception:
+            project_name = str(project_value)
 
     sql = f"""
     WITH latest_entries AS (
@@ -656,6 +668,9 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         }
     ]
     store_data = {
+        'project_name': project_name,
+        'start_date': s_date,
+        'end_date': e_date,
         'debtors_data': data,
         'totals': {
             'Customer Count': total_customers,
@@ -774,6 +789,29 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
     return data, columns, totals_container, deposit_analysis_card, store_data
 
 
+def _make_report_heading(report_type, store_data):
+    project_name = store_data.get('project_name', 'All Projects') if store_data else 'All Projects'
+    start_date = store_data.get('start_date', '') if store_data else ''
+    end_date = store_data.get('end_date', '') if store_data else ''
+    period = f"{start_date} to {end_date}" if start_date and end_date else ''
+    heading = [
+        f"Report: {report_type}",
+        f"Project: {project_name}",
+    ]
+    if period:
+        heading.append(f"Period: {period}")
+    heading.append('')
+    return heading
+
+
+def _send_csv_with_heading(df, filename, heading_lines):
+    def write_csv(buffer):
+        for line in heading_lines:
+            buffer.write(line + '\n')
+        df.to_csv(buffer, index=False)
+    return dcc.send_data_frame(write_csv, filename)
+
+
 @callback(
     Output('download-debtors', 'data'),
     Input('download-debtors-btn', 'n_clicks'),
@@ -781,10 +819,13 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
     prevent_initial_call=True
 )
 def download_debtors_list(n_clicks, store_data):
+    if not n_clicks or n_clicks < 1:
+        return dash.no_update
     if not store_data or 'debtors_data' not in store_data:
         return dash.no_update
     df = pd.DataFrame(store_data.get('debtors_data', []))
-    return dcc.send_data_frame(df.to_csv, 'debtors_list.csv', index=False)
+    heading = _make_report_heading('Debtor List', store_data)
+    return _send_csv_with_heading(df, 'debtors_list.csv', heading)
 
 
 @callback(
@@ -794,11 +835,14 @@ def download_debtors_list(n_clicks, store_data):
     prevent_initial_call=True
 )
 def download_totals(n_clicks, store_data):
+    if not n_clicks or n_clicks < 1:
+        return dash.no_update
     if not store_data or 'totals' not in store_data:
         return dash.no_update
     totals = store_data.get('totals', {})
     df = pd.DataFrame(list(totals.items()), columns=['Metric', 'Value'])
-    return dcc.send_data_frame(df.to_csv, 'debtors_totals.csv', index=False)
+    heading = _make_report_heading('Totals', store_data)
+    return _send_csv_with_heading(df, 'debtors_totals.csv', heading)
 
 
 @callback(
@@ -808,6 +852,8 @@ def download_totals(n_clicks, store_data):
     prevent_initial_call=True
 )
 def download_brackets(n_clicks, store_data):
+    if not n_clicks or n_clicks < 1:
+        return dash.no_update
     if not store_data:
         return dash.no_update
     rows = []
@@ -816,7 +862,8 @@ def download_brackets(n_clicks, store_data):
     if not rows:
         return dash.no_update
     df = pd.DataFrame(rows)
-    return dcc.send_data_frame(df.to_csv, 'debtors_instalments_analysis_brackets.csv', index=False)
+    heading = _make_report_heading('Debtor Instalments Analysis (Brackets)', store_data)
+    return _send_csv_with_heading(df, 'debtors_instalments_analysis_brackets.csv', heading)
 
 
 @callback(
@@ -826,7 +873,10 @@ def download_brackets(n_clicks, store_data):
     prevent_initial_call=True
 )
 def download_deposit_analysis(n_clicks, store_data):
+    if not n_clicks or n_clicks < 1:
+        return dash.no_update
     if not store_data or 'deposit_analysis_rows' not in store_data:
         return dash.no_update
     df = pd.DataFrame(store_data.get('deposit_analysis_rows', []))
-    return dcc.send_data_frame(df.to_csv, 'debtors_deposit_analysis.csv', index=False)
+    heading = _make_report_heading('Debtors Deposit Analysis', store_data)
+    return _send_csv_with_heading(df, 'debtors_deposit_analysis.csv', heading)
