@@ -566,7 +566,6 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         ])
     ], className='shadow-sm mb-4')
 
-
     # Debtors Deposit Analysis: compute using latest transaction per customer in selected period
     try:
         deposit_params = {'start_date': s_date, 'end_date': e_date}
@@ -575,33 +574,33 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             proj_where = 'AND t.project_id = :proj_id'
             deposit_params['proj_id'] = project_value
 
-        sql_deposit = f"""
-        WITH ranked_transactions AS (
-            SELECT 
-                t.*,
-                ROW_NUMBER() OVER (
-                    PARTITION BY customer_account_id
-                    ORDER BY transaction_date DESC
-                ) AS row_num
-            FROM transactions t
-            WHERE transaction_date >= :start_date
-              AND transaction_date <= :end_date
-              AND deleted = 0
-              AND posted = 0
-              AND transaction_type_id = 3
-              AND payment_category_id IN (3,4)
-              {proj_where}
+        sql_deposit = (
+            "WITH ranked_transactions AS (\n"
+            "    SELECT \n"
+            "        t.*,\n"
+            "        ROW_NUMBER() OVER (\n"
+            "            PARTITION BY customer_account_id\n"
+            "            ORDER BY transaction_date DESC\n"
+            "        ) AS row_num\n"
+            "    FROM transactions t\n"
+            "    WHERE transaction_date >= :start_date\n"
+            "      AND transaction_date <= :end_date\n"
+            "      AND deleted = 0\n"
+            "      AND posted = 0\n"
+            "      AND transaction_type_id = 3\n"
+            "      AND payment_category_id IN (3,4)\n"
+        ) + ("      " + proj_where + "\n" if proj_where else "") + (
+            ")\n"
+            "SELECT \n"
+            "    COUNT(*) AS count,\n"
+            "    COUNT(*) AS Paid,\n"
+            "    COALESCE(SUM(ca.stand_value), 0) AS value_of_invoice,\n"
+            "    COALESCE(SUM(rt.amount), 0) AS amount\n"
+            "FROM ranked_transactions rt\n"
+            "LEFT JOIN customer_accounts ca\n"
+            "    ON ca.id = rt.customer_account_id\n"
+            "WHERE rt.row_num = 1;\n"
         )
-        SELECT 
-            COUNT(*) AS count,
-            COUNT(*) AS Paid,
-            COALESCE(SUM(ca.stand_value), 0) AS value_of_invoice,
-            COALESCE(SUM(rt.amount), 0) AS amount
-        FROM ranked_transactions rt
-        LEFT JOIN customer_accounts ca
-            ON ca.id = rt.customer_account_id
-        WHERE rt.row_num = 1;
-        """
 
         with engine.connect() as conn:
             res_dep = conn.execute(text(sql_deposit), deposit_params)
