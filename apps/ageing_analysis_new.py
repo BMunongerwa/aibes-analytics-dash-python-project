@@ -567,92 +567,91 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
     ], className='shadow-sm mb-4')
 
     # Debtors Deposit Analysis: compute using latest transaction per customer in selected period
+    deposit_params = {'start_date': s_date, 'end_date': e_date}
+    proj_where = ''
+    if project_value and project_value != 'All':
+        proj_where = 'AND t.project_id = :proj_id'
+        deposit_params['proj_id'] = project_value
+
+    sql_deposit = (
+        "WITH ranked_transactions AS (\n"
+        "    SELECT \n"
+        "        t.*,\n"
+        "        ROW_NUMBER() OVER (\n"
+        "            PARTITION BY customer_account_id\n"
+        "            ORDER BY transaction_date DESC\n"
+        "        ) AS row_num\n"
+        "    FROM transactions t\n"
+        "    WHERE transaction_date >= :start_date\n"
+        "      AND transaction_date <= :end_date\n"
+        "      AND deleted = 0\n"
+        "      AND posted = 0\n"
+        "      AND transaction_type_id = 3\n"
+        "      AND payment_category_id IN (3,4)\n"
+    ) + ("      " + proj_where + "\n" if proj_where else "") + (
+        ")\n"
+        "SELECT \n"
+        "    COUNT(*) AS count,\n"
+        "    COUNT(*) AS Paid,\n"
+        "    COALESCE(SUM(ca.stand_value), 0) AS value_of_invoice,\n"
+        "    COALESCE(SUM(rt.amount), 0) AS amount\n"
+        "FROM ranked_transactions rt\n"
+        "LEFT JOIN customer_accounts ca\n"
+        "    ON ca.id = rt.customer_account_id\n"
+        "WHERE rt.row_num = 1;\n"
+    )
+
+    sql_new_part = (
+        "WITH ranked_transactions AS (\n"
+        "    SELECT \n"
+        "        t.*,\n"
+        "        ROW_NUMBER() OVER (\n"
+        "            PARTITION BY customer_account_id\n"
+        "            ORDER BY transaction_date DESC\n"
+        "        ) AS row_num\n"
+        "    FROM transactions t\n"
+        "    WHERE transaction_date >= :start_date\n"
+        "      AND transaction_date <= :end_date\n"
+        "      AND deleted = 0\n"
+        "      AND posted = 0\n"
+        "      AND transaction_type_id = 3\n"
+        "      AND payment_category_id = 2\n"
+    ) + ("      " + proj_where + "\n" if proj_where else "") + (
+        ")\n"
+        "SELECT \n"
+        "    COUNT(*) AS count,\n"
+        "    COUNT(*) AS Paid,\n"
+        "    COALESCE(SUM(ca.stand_value), 0) AS value_of_invoice,\n"
+        "    COALESCE(SUM(rt.amount), 0) AS amount\n"
+        "FROM ranked_transactions rt\n"
+        "LEFT JOIN customer_accounts ca\n"
+        "    ON ca.id = rt.customer_account_id\n"
+        "WHERE rt.row_num = 1;\n"
+    )
+
     try:
-        deposit_params = {'start_date': s_date, 'end_date': e_date}
-        proj_where = ''
-        if project_value and project_value != 'All':
-            proj_where = 'AND t.project_id = :proj_id'
-            deposit_params['proj_id'] = project_value
-
-        sql_deposit = (
-            "WITH ranked_transactions AS (\n"
-            "    SELECT \n"
-            "        t.*,\n"
-            "        ROW_NUMBER() OVER (\n"
-            "            PARTITION BY customer_account_id\n"
-            "            ORDER BY transaction_date DESC\n"
-            "        ) AS row_num\n"
-            "    FROM transactions t\n"
-            "    WHERE transaction_date >= :start_date\n"
-            "      AND transaction_date <= :end_date\n"
-            "      AND deleted = 0\n"
-            "      AND posted = 0\n"
-            "      AND transaction_type_id = 3\n"
-            "      AND payment_category_id IN (3,4)\n"
-        ) + ("      " + proj_where + "\n" if proj_where else "") + (
-            ")\n"
-            "SELECT \n"
-            "    COUNT(*) AS count,\n"
-            "    COUNT(*) AS Paid,\n"
-            "    COALESCE(SUM(ca.stand_value), 0) AS value_of_invoice,\n"
-            "    COALESCE(SUM(rt.amount), 0) AS amount\n"
-            "FROM ranked_transactions rt\n"
-            "LEFT JOIN customer_accounts ca\n"
-            "    ON ca.id = rt.customer_account_id\n"
-            "WHERE rt.row_num = 1;\n"
-        )
-
-        sql_new_part = (
-            "WITH ranked_transactions AS (\n"
-            "    SELECT \n"
-            "        t.*,\n"
-            "        ROW_NUMBER() OVER (\n"
-            "            PARTITION BY customer_account_id\n"
-            "            ORDER BY transaction_date DESC\n"
-            "        ) AS row_num\n"
-            "    FROM transactions t\n"
-            "    WHERE transaction_date >= :start_date\n"
-            "      AND transaction_date <= :end_date\n"
-            "      AND deleted = 0\n"
-            "      AND posted = 0\n"
-            "      AND transaction_type_id = 3\n"
-            "      AND payment_category_id = 2\n"
-        ) + ("      " + proj_where + "\n" if proj_where else "") + (
-            ")\n"
-            "SELECT \n"
-            "    COUNT(*) AS count,\n"
-            "    COUNT(*) AS Paid,\n"
-            "    COALESCE(SUM(ca.stand_value), 0) AS value_of_invoice,\n"
-            "    COALESCE(SUM(rt.amount), 0) AS amount\n"
-            "FROM ranked_transactions rt\n"
-            "LEFT JOIN customer_accounts ca\n"
-            "    ON ca.id = rt.customer_account_id\n"
-            "WHERE rt.row_num = 1;\n"
-        )
-
-        try:
-            with engine.connect() as conn:
-                res_dep = conn.execute(text(sql_deposit), deposit_params)
-                row_dep = res_dep.mappings().first()
-
-            existing_count = int(row_dep['count']) if row_dep and 'count' in row_dep.keys() else 0
-            existing_paid = int(row_dep['Paid']) if row_dep and 'Paid' in row_dep.keys() else 0
-            value_of_invoice = float(row_dep['value_of_invoice']) if row_dep and 'value_of_invoice' in row_dep.keys() else 0.0
-            amount_sum = float(row_dep['amount']) if row_dep and 'amount' in row_dep.keys() else 0.0
+        with engine.connect() as conn:
+            res_dep = conn.execute(text(sql_deposit), deposit_params)
+            row_dep = res_dep.mappings().first()
 
             res_new = conn.execute(text(sql_new_part), deposit_params)
             row_new = res_new.mappings().first()
 
-            new_part_count = int(row_new['count']) if row_new and 'count' in row_new.keys() else 0
-            new_part_paid = int(row_new['Paid']) if row_new and 'Paid' in row_new.keys() else 0
-            new_part_value = float(row_new['value_of_invoice']) if row_new and 'value_of_invoice' in row_new.keys() else 0.0
-            new_part_amount = float(row_new['amount']) if row_new and 'amount' in row_new.keys() else 0.0
-        except Exception as e:
-            print(f"Error fetching deposit analysis: {e}")
-            existing_count = existing_paid = 0
-            value_of_invoice = amount_sum = 0.0
-            new_part_count = new_part_paid = 0
-            new_part_value = new_part_amount = 0.0
+        existing_count = int(row_dep['count']) if row_dep and 'count' in row_dep.keys() else 0
+        existing_paid = int(row_dep['Paid']) if row_dep and 'Paid' in row_dep.keys() else 0
+        value_of_invoice = float(row_dep['value_of_invoice']) if row_dep and 'value_of_invoice' in row_dep.keys() else 0.0
+        amount_sum = float(row_dep['amount']) if row_dep and 'amount' in row_dep.keys() else 0.0
+
+        new_part_count = int(row_new['count']) if row_new and 'count' in row_new.keys() else 0
+        new_part_paid = int(row_new['Paid']) if row_new and 'Paid' in row_new.keys() else 0
+        new_part_value = float(row_new['value_of_invoice']) if row_new and 'value_of_invoice' in row_new.keys() else 0.0
+        new_part_amount = float(row_new['amount']) if row_new and 'amount' in row_new.keys() else 0.0
+    except Exception as e:
+        print(f"Error fetching deposit analysis: {e}")
+        existing_count = existing_paid = 0
+        value_of_invoice = amount_sum = 0.0
+        new_part_count = new_part_paid = 0
+        new_part_value = new_part_amount = 0.0
 
     debtor_deposit_analysis_card = dbc.Card(
         children=[
