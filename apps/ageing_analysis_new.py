@@ -21,6 +21,10 @@ def get_user_db_engine():
 
 layout = html.Div([
     dcc.Store(id='ageing-debtors-store', data=[]),
+    dcc.Download(id='download-debtors'),
+    dcc.Download(id='download-totals'),
+    dcc.Download(id='download-brackets'),
+    dcc.Download(id='download-deposit-analysis'),
     dbc.Container([
         dbc.Row([
             dbc.Col([
@@ -83,6 +87,10 @@ layout = html.Div([
                         ]
                     )
                     ]),
+                    html.Div(
+                        dbc.Button('Download Debtor List CSV', id='download-debtors-btn', color='secondary', size='sm'),
+                        className='d-flex justify-content-end mb-2'
+                    ),
                     html.Div(id='debtors-list-totals-container', className='mt-3'),
                     html.Div(id='debtors-deposit-analysis-container', className='mt-3')
                 ], width=12)
@@ -160,6 +168,7 @@ def populate_due_date_range(pathname):
     Output('debtors-list-table', 'columns', allow_duplicate=True),
     Output('debtors-list-totals-container', 'children'),
     Output('debtors-deposit-analysis-container', 'children'),
+    Output('ageing-debtors-store', 'data'),
     Input('ageing-new-refresh-btn', 'n_clicks'),
     Input('url', 'pathname'),
     State('ageing-debtors-due-range', 'start_date'),
@@ -173,7 +182,11 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
 
     engine = get_user_db_engine()
     if engine is None:
-        return [], [], html.Div('No database connection available.', className='text-muted')
+        deposit_analysis_card = dbc.Card([
+            dbc.CardHeader(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
+            dbc.CardBody(html.P('No database connection available.', className='text-muted'))
+        ], className='shadow-sm mb-4')
+        return [], [], html.Div('No database connection available.', className='text-muted'), deposit_analysis_card, {}
 
     # Validate dates
     try:
@@ -288,7 +301,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             dbc.CardHeader(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
             dbc.CardBody(html.P('No data available for the selected range.', className='text-muted'))
         ], className='shadow-sm mb-4')
-        return [], [], html.Div('No data available for the selected range.', className='text-muted'), deposit_analysis_card
+        return [], [], html.Div('No data available for the selected range.', className='text-muted'), deposit_analysis_card, {}
 
     deposit_analysis_values = {
         'count': 0,
@@ -357,7 +370,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             dbc.CardHeader(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
             dbc.CardBody(html.P('No records found for the selected range.', className='text-muted'))
         ], className='shadow-sm mb-4')
-        return [], [], html.Div('No records found for the selected range.', className='text-muted'), deposit_analysis_card
+        return [], [], html.Div('No records found for the selected range.', className='text-muted'), deposit_analysis_card, {}
 
     # Count special instalments rows before converting date columns
     pending_instalments_mask = (
@@ -610,8 +623,59 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         className='mb-3'
     )
 
+    bracket_rows = [
+        {'Type': 'Bracket', 'Label': bracket, 'Count': instalment_bracket_counts.get(bracket, 0)}
+        for bracket in ['120+', '120', '90', '60', '30']
+    ]
+    analysis_rows = [
+        {'Type': 'Analysis', 'Label': 'Full Deposit Pending Instalments', 'Count': full_deposit_pending_instalments_count},
+        {'Type': 'Analysis', 'Label': 'Net Debtors on Instalments', 'Count': net_debtors_on_instalments},
+        {'Type': 'Analysis', 'Label': 'Net Debtors on Deposits', 'Count': net_debtors_on_deposits},
+    ]
+    deposit_analysis_rows = [
+        {
+            'Analysis': 'Existing Deposit',
+            'Count': deposit_analysis_values['count'],
+            'Paid': deposit_analysis_values['Paid'],
+            'Value of Invoice': deposit_analysis_values['Value of Invoice'],
+            'Amount': deposit_analysis_values['Amount']
+        },
+        {
+            'Analysis': 'New Part Deposit',
+            'Count': new_part_deposit_analysis_values['count'],
+            'Paid': new_part_deposit_analysis_values['Paid'],
+            'Value of Invoice': new_part_deposit_analysis_values['Value of Invoice'],
+            'Amount': new_part_deposit_analysis_values['Amount']
+        },
+        {
+            'Analysis': 'New Full Deposit',
+            'Count': new_full_deposit_analysis_values['count'],
+            'Paid': new_full_deposit_analysis_values['Paid'],
+            'Value of Invoice': new_full_deposit_analysis_values['Value of Invoice'],
+            'Amount': new_full_deposit_analysis_values['Amount']
+        }
+    ]
+    store_data = {
+        'debtors_data': data,
+        'totals': {
+            'Customer Count': total_customers,
+            'Total Amount Due': sum_amount_due,
+            'Total Debtors Balance': sum_debtors_balance,
+            'Total Deposit Balance': sum_deposit_balance,
+            'Total Stand Value': sum_stand_value
+        },
+        'bracket_rows': bracket_rows,
+        'analysis_rows': analysis_rows,
+        'deposit_analysis_rows': deposit_analysis_rows
+    }
+
     totals_card = dbc.Card([
-        dbc.CardHeader(html.H6('Totals', className='mb-0')),
+        dbc.CardHeader(
+            dbc.Row([
+                dbc.Col(html.H6('Totals', className='mb-0')),
+                dbc.Col(dbc.Button('Download CSV', id='download-totals-btn', color='secondary', size='sm'), width='auto')
+            ], align='center', className='g-0')
+        ),
         dbc.CardBody([
             dbc.Row([
                 dbc.Col(html.Div([html.H6('Customer Count', className='mb-1'), html.P(f"{total_customers:,}", className='mb-0')])),
@@ -628,7 +692,12 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
 
     # Separate card for bracket counts with the small analysis table placed below the bracket table
     debtor_instalments_bracket_card = dbc.Card([
-        dbc.CardHeader(html.H6('Debtor Instalments Analysis (Brackets)', className='mb-0')),
+        dbc.CardHeader(
+            dbc.Row([
+                dbc.Col(html.H6('Debtor Instalments Analysis (Brackets)', className='mb-0')),
+                dbc.Col(dbc.Button('Download CSV', id='download-brackets-btn', color='secondary', size='sm'), width='auto')
+            ], align='center', className='g-0')
+        ),
         dbc.CardBody([
             dbc.Row([
                 dbc.Col(debtor_instalments_bracket_table, width=12)
@@ -651,7 +720,12 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
     ])
 
     deposit_analysis_card = dbc.Card([
-        dbc.CardHeader(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
+        dbc.CardHeader(
+            dbc.Row([
+                dbc.Col(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
+                dbc.Col(dbc.Button('Download CSV', id='download-deposit-analysis-btn', color='secondary', size='sm'), width='auto')
+            ], align='center', className='g-0')
+        ),
         dbc.CardBody([
             dbc.Table(
                 [
@@ -697,4 +771,62 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         ])
     ], className='shadow-sm mb-4')
 
-    return data, columns, totals_container, deposit_analysis_card
+    return data, columns, totals_container, deposit_analysis_card, store_data
+
+
+@callback(
+    Output('download-debtors', 'data'),
+    Input('download-debtors-btn', 'n_clicks'),
+    State('ageing-debtors-store', 'data'),
+    prevent_initial_call=True
+)
+def download_debtors_list(n_clicks, store_data):
+    if not store_data or 'debtors_data' not in store_data:
+        return dash.no_update
+    df = pd.DataFrame(store_data.get('debtors_data', []))
+    return dcc.send_data_frame(df.to_csv, 'debtors_list.csv', index=False)
+
+
+@callback(
+    Output('download-totals', 'data'),
+    Input('download-totals-btn', 'n_clicks'),
+    State('ageing-debtors-store', 'data'),
+    prevent_initial_call=True
+)
+def download_totals(n_clicks, store_data):
+    if not store_data or 'totals' not in store_data:
+        return dash.no_update
+    totals = store_data.get('totals', {})
+    df = pd.DataFrame(list(totals.items()), columns=['Metric', 'Value'])
+    return dcc.send_data_frame(df.to_csv, 'debtors_totals.csv', index=False)
+
+
+@callback(
+    Output('download-brackets', 'data'),
+    Input('download-brackets-btn', 'n_clicks'),
+    State('ageing-debtors-store', 'data'),
+    prevent_initial_call=True
+)
+def download_brackets(n_clicks, store_data):
+    if not store_data:
+        return dash.no_update
+    rows = []
+    rows.extend(store_data.get('bracket_rows', []))
+    rows.extend(store_data.get('analysis_rows', []))
+    if not rows:
+        return dash.no_update
+    df = pd.DataFrame(rows)
+    return dcc.send_data_frame(df.to_csv, 'debtors_instalments_analysis_brackets.csv', index=False)
+
+
+@callback(
+    Output('download-deposit-analysis', 'data'),
+    Input('download-deposit-analysis-btn', 'n_clicks'),
+    State('ageing-debtors-store', 'data'),
+    prevent_initial_call=True
+)
+def download_deposit_analysis(n_clicks, store_data):
+    if not store_data or 'deposit_analysis_rows' not in store_data:
+        return dash.no_update
+    df = pd.DataFrame(store_data.get('deposit_analysis_rows', []))
+    return dcc.send_data_frame(df.to_csv, 'debtors_deposit_analysis.csv', index=False)
