@@ -7,6 +7,8 @@ import datetime
 import builtins
 import dash
 import io
+import plotly.graph_objects as go
+from dash import dcc
 
 
 # Helper: get DB engine from session
@@ -26,88 +28,244 @@ layout = html.Div([
     dcc.Download(id='download-totals'),
     dcc.Download(id='download-brackets'),
     dcc.Download(id='download-deposit-analysis'),
+
+    # Main container with a side filter column and content column
     dbc.Container([
         dbc.Row([
-            dbc.Col([
-                dbc.Card([
-                    dbc.CardBody([
-                        dbc.Row([
-                            dbc.Col(
-                                dbc.Button(html.I(className="fas fa-filter"), id='ageing-filter-toggle-btn', color='secondary', size='sm', title='Toggle filters'),
-                                width='auto'
-                            )
-                        ], className='mb-3'),
-                        dbc.Collapse(
-                            dbc.Row([
-                                dbc.Col([
-                                    html.Small([html.I(className="fas fa-building me-1"), "Project"] , className='text-muted mb-1 d-block fw-bold'),
-                                    dcc.Dropdown(
-                                        id='ageing-new-project-dropdown',
-                                        options=[{'label': 'All', 'value': 'All'}],
-                                        value='All',
-                                        clearable=False,
-                                        className='modern-dropdown'
-                                    )
-                                ], width=12, md=4),
-
-                                dbc.Col([
-                                    html.Small([html.I(className="fas fa-calendar-alt me-1"), "Due Date Range"] , className='text-muted mb-1 d-block fw-bold'),
-                                    dcc.DatePickerRange(
-                                        id='ageing-debtors-due-range',
-                                        start_date=None,
-                                        end_date=None,
-                                        min_date_allowed=datetime.datetime(2000,1,1),
-                                        max_date_allowed=datetime.datetime.now(),
-                                        display_format='YYYY-MM-DD',
-                                        clearable=True
-                                    )
-                                ], width=12, md=5),
-
-                                dbc.Col([
-                                    dbc.Button([html.I(className='fas fa-sync-alt me-2'), 'Refresh'], id='ageing-new-refresh-btn', color='primary', className='w-100')
-                                ], width=12, md=3)
-                            ], className='g-3'),
-                            id='ageing-filter-collapse',
-                            is_open=False
+                # Content column first so filter appears on the right
+                dbc.Col([
+                     # Initial visuals shown when the page opens
+                    html.Div(id='ageing-initial-visuals', className='mb-3'),
+                    dcc.Loading(children=[
+                        dash_table.DataTable(
+                            id='debtors-list-table',
+                            columns=[],
+                            data=[],
+                            page_size=25,
+                            filter_action='native',
+                            sort_action='native',
+                            sort_mode='multi',
+                            row_selectable='single',
+                            style_table={'overflowX': 'auto', 'height': 'calc(100vh - 160px)', 'overflowY': 'auto'},
+                            style_cell={'minWidth': '120px', 'whiteSpace': 'normal', 'textAlign': 'left'},
+                            style_data_conditional=[
+                                {
+                                    'if': {'filter_query': '{customer_account_id} = "TOTALS"'},
+                                    'fontWeight': 'bold',
+                                    'backgroundColor': '#f8f9fa'
+                                }
+                            ]
                         )
-                    ])
-                ], style={"minHeight": "400px"})
-            ], className='shadow-sm mb-4')
-        ]),
-
-        dbc.Row([
-            dbc.Col([
-                dcc.Loading(children=[
-                    dash_table.DataTable(
-                        id='debtors-list-table',
-                        columns=[],
-                        data=[],
-                        page_size=25,
-                        filter_action='native',
-                        sort_action='native',
-                        sort_mode='multi',
-                        row_selectable='single',
-                        style_table={'overflowX': 'auto'},
-                        style_cell={'minWidth': '120px', 'whiteSpace': 'normal', 'textAlign': 'left'},
-                        style_data_conditional=[
-                            {
-                                'if': {'filter_query': '{customer_account_id} = "TOTALS"'},
-                                'fontWeight': 'bold',
-                                'backgroundColor': '#f8f9fa'
-                            }
-                        ]
-                    )
                     ]),
+
                     html.Div(
                         dbc.Button('Download Debtor List CSV', id='download-debtors-btn', color='secondary', size='sm'),
                         className='d-flex justify-content-end mb-2'
                     ),
                     html.Div(id='debtors-list-totals-container', className='mt-3'),
-                    html.Div(id='debtors-deposit-analysis-container', className='mt-3')
-                ], width=12)
-            ])
-    ], fluid=True)
+                    html.Div(id='debtors-deposit-analysis-container', className='mt-3'),
+
+                ], width=9, id='ageing-content-col', style={'height': '100vh', 'overflowY': 'auto', 'paddingLeft': '8px'}),
+
+                # Side filter column (collapsible) on the right
+                dbc.Col(
+                    dbc.Collapse(
+                        dbc.Card([
+                            dbc.CardBody([
+                                dbc.Row([
+                                    dbc.Col([
+                                        html.Small([html.I(className="fas fa-building me-1"), "Project"] , className='text-muted mb-1 d-block fw-bold'),
+                                        dcc.Dropdown(
+                                            id='ageing-new-project-dropdown',
+                                            options=[{'label': 'All', 'value': 'All'}],
+                                            value='All',
+                                            clearable=False,
+                                            className='modern-dropdown'
+                                        )
+                                    ], width=12, md=12),
+
+                                    dbc.Col([
+                                        html.Small([html.I(className="fas fa-calendar-alt me-1"), "Due Date Range"] , className='text-muted mb-1 d-block fw-bold'),
+                                        dcc.DatePickerRange(
+                                            id='ageing-debtors-due-range',
+                                            start_date=None,
+                                            end_date=None,
+                                            min_date_allowed=datetime.datetime(2000,1,1),
+                                            max_date_allowed=datetime.datetime.now(),
+                                            display_format='YYYY-MM-DD',
+                                            clearable=True
+                                        )
+                                    ], width=12, md=12),
+
+                                    dbc.Col([
+                                        dbc.Button([html.I(className='fas fa-sync-alt me-2'), 'Refresh'], id='ageing-new-refresh-btn', color='primary', className='w-100')
+                                    ], width=12, md=12)
+                                ], className='g-3')
+                            ])
+                        ], className='h-100 shadow-sm', style={'height': '110vh', 'minHeight': '110vh'}),
+                        id='ageing-filter-collapse',
+                        is_open=False
+                    ),
+                    width=3,
+                    id='ageing-filter-col',
+                    style={'height': '110vh', 'overflowY': 'auto', 'paddingLeft': '8px', 'transition': 'width 300ms ease, opacity 300ms ease'}
+                )
+        ], className='g-0', align='start')
+    ], fluid=True, style={'padding': '12px'})
+
+    # Floating toggle button for the filter panel
+    , html.Div(
+        dbc.Button(html.I(className='fas fa-filter'), id='ageing-filter-toggle-btn', color='primary', size='sm',
+                   style={'position': 'fixed', 'right': '18px', 'top': '18px', 'zIndex': '1050'}),
+        style={'pointerEvents': 'auto'}
+    )
 ])
+
+
+@callback(
+    Output('ageing-filter-col', 'style'),
+    Output('ageing-filter-col', 'width'),
+    Output('ageing-content-col', 'width'),
+    Output('ageing-content-col', 'style'),
+    Input('ageing-filter-collapse', 'is_open')
+)
+def _adjust_side_filter_layout(is_open):
+    """Adjust the layout so the filter panel sits on the right and the content expands when closed.
+
+    When is_open is True: show filter column at width=3 and content width=9.
+    When is_open is False: hide filter column and set content width=12.
+    """
+    if is_open:
+        filter_style = {'height': '110vh', 'overflowY': 'auto', 'paddingLeft': '8px', 'paddingRight': '8px', 'display': 'block', 'transition': 'width 300ms ease, opacity 300ms ease'}
+        content_style = {'height': '100vh', 'overflowY': 'auto', 'paddingLeft': '8px', 'transition': 'width 300ms ease'}
+        return filter_style, 3, 9, content_style
+    else:
+        # Hide filter column and let content take full width
+        filter_style = {'display': 'none', 'transition': 'width 300ms ease, opacity 300ms ease'}
+        content_style = {'height': '100vh', 'overflowY': 'auto', 'padding': '8px', 'transition': 'width 300ms ease'}
+        return filter_style, None, 12, content_style
+
+
+# Update floating toggle button appearance based on collapse state
+@callback(
+    Output('ageing-filter-toggle-btn', 'children'),
+    Output('ageing-filter-toggle-btn', 'style'),
+    Output('ageing-filter-toggle-btn', 'title'),
+    Input('ageing-filter-collapse', 'is_open')
+)
+def _update_filter_toggle_icon(is_open):
+    """Change floating toggle icon, label and add rotation animation when open/closed."""
+    base_style = {'position': 'fixed', 'right': '0px', 'top': '40px', 'zIndex': '1050', 'transition': 'transform 300ms ease'}
+    if is_open:
+        # Show close icon rotated, and label title
+        icon = html.I(className='fas fa-times')
+        style = {**base_style, 'transform': 'rotate(90deg)', 'backgroundColor': None}
+        title = 'Close filters'
+        return icon, style, title
+    else:
+        icon = html.I(className='fas fa-filter')
+        style = {**base_style, 'transform': 'rotate(0deg)'}
+        title = 'Open filters'
+        return icon, style, title
+
+
+@callback(
+    Output('ageing-initial-visuals', 'children'),
+    Input('url', 'pathname'),
+    Input('ageing-debtors-due-range', 'start_date'),
+    Input('ageing-debtors-due-range', 'end_date'),
+    Input('ageing-new-project-dropdown', 'value')
+)
+def populate_initial_visuals(pathname, start_date, end_date, project_value):
+    """Show project debtor counts and ageing_analyses bracket totals for the selected period/project.
+
+    This callback runs on page load and whenever the date range or project selection changes,
+    keeping the visuals in sync with the filter panel.
+    """
+    if pathname is None or 'ageing_analysis' not in pathname:
+        return dash.no_update
+    engine = get_user_db_engine()
+    if engine is None:
+        return html.Div('No database connection available for visuals.', className='text-muted')
+    try:
+        # Determine date range: use provided start/end if available, otherwise default to last 30 days
+        today = datetime.datetime.now().date()
+        if start_date:
+            try:
+                s_date = pd.to_datetime(start_date).strftime('%Y-%m-%d')
+            except Exception:
+                s_date = (today - datetime.timedelta(days=29)).strftime('%Y-%m-%d')
+        else:
+            s_date = (today - datetime.timedelta(days=29)).strftime('%Y-%m-%d')
+        if end_date:
+            try:
+                e_date = pd.to_datetime(end_date).strftime('%Y-%m-%d')
+            except Exception:
+                e_date = today.strftime('%Y-%m-%d')
+        else:
+            e_date = today.strftime('%Y-%m-%d')
+
+        params = {'start_date': s_date, 'end_date': e_date}
+        project_where = ''
+        if project_value and project_value != 'All':
+            try:
+                params['proj_id'] = int(project_value)
+                project_where = 'AND p.id = :proj_id'
+            except Exception:
+                params['proj_id'] = project_value
+                project_where = 'AND p.id = :proj_id'
+
+        # Projects: count unique debtors with due_date in selected period per project (optionally filtered by project)
+        proj_q = text(f"""
+            SELECT p.name AS project_name, COUNT(DISTINCT d.customer_account_id) AS debtor_count
+            FROM debtors d
+            JOIN projects p ON p.id = d.project_id
+            WHERE d.due_date >= :start_date AND d.due_date <= :end_date
+            {project_where}
+            GROUP BY p.name
+            ORDER BY debtor_count DESC
+        """)
+        with engine.connect() as conn:
+            proj_df = pd.read_sql(proj_q, conn, params=params)
+        proj_fig = None
+        if proj_df is not None and not proj_df.empty:
+            proj_fig = go.Figure(go.Bar(x=proj_df['project_name'], y=proj_df['debtor_count']))
+            proj_fig.update_layout(title=f'Debtors by Project ({s_date} to {e_date})', xaxis_title='Project', yaxis_title='Debtor Count')
+        else:
+            proj_fig = go.Figure()
+            proj_fig.update_layout(title=f'No debtor records for selected period ({s_date} to {e_date})')
+
+        # Ageing analyses: sum bracket balances across titles limited to customers appearing in debtors in the selected period
+        age_q = text(f"""
+            SELECT 
+                SUM(aa.bal_30) AS bal_30, SUM(aa.bal_60) AS bal_60, SUM(aa.bal_90) AS bal_90,
+                SUM(aa.bal_120) AS bal_120, SUM(aa.bal_120_plus) AS bal_120_plus
+            FROM ageing_analyses aa
+            WHERE aa.customer_account_id IN (
+                SELECT DISTINCT d.customer_account_id FROM debtors d
+                WHERE d.due_date >= :start_date AND d.due_date <= :end_date
+                {project_where.replace('p.id', 'd.project_id')}
+            )
+        """)
+        with engine.connect() as conn:
+            age_df = pd.read_sql(age_q, conn, params=params)
+            if age_df is None or age_df.empty:
+                age_row = {'bal_30': 0, 'bal_60': 0, 'bal_90': 0, 'bal_120': 0, 'bal_120_plus': 0}
+            else:
+                age_row = age_df.iloc[0]
+        brackets = ['30', '60', '90', '120', '120+']
+        bracket_vals = [float(age_row.get('bal_30') or 0), float(age_row.get('bal_60') or 0), float(age_row.get('bal_90') or 0), float(age_row.get('bal_120') or 0), float(age_row.get('bal_120_plus') or 0)]
+        bracket_fig = go.Figure(go.Bar(x=brackets, y=bracket_vals))
+        bracket_fig.update_layout(title=f'Ageing Analysis Bracket Totals ({s_date} to {e_date})', xaxis_title='Bracket', yaxis_title='Total')
+
+        visuals = dbc.Row([
+            dbc.Col(dcc.Graph(figure=proj_fig), md=6),
+            dbc.Col(dcc.Graph(figure=bracket_fig), md=6)
+        ], className='g-3')
+        return visuals
+    except Exception as e:
+        print(f"Error building initial visuals: {e}")
+        return html.Div('Error building initial visuals.', className='text-muted')
 
 
 @callback(
@@ -165,13 +323,19 @@ def populate_due_date_range(pathname):
             min_due = min_due.date()
         if isinstance(max_due, datetime.datetime):
             max_due = max_due.date()
-        # Default start/end to full range
-        start = min_due
-        end = max_due
-        return min_due, max_due, start, end
+        today = datetime.datetime.now().date()
+        # Allow date picker to accept periods beyond the current max_due by using today's date as the upper bound
+        max_allowed = max(max_due, today) if max_due is not None else today
+        # Default start/end to last 30 days
+        last_30_start = (today - datetime.timedelta(days=29))
+        start = last_30_start
+        end = today
+        return min_due, max_allowed, start, end
     except Exception as e:
         print(f"Error fetching due date range: {e}")
-        return datetime.date(2000,1,1), datetime.datetime.now().date(), None, None
+        today = datetime.datetime.now().date()
+        last_30_start = (today - datetime.timedelta(days=29))
+        return datetime.date(2000,1,1), today, last_30_start, today
 
 
 @callback(
@@ -216,10 +380,14 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
     params = {'start_date': s_date, 'end_date': e_date}
     project_where = ''
     project_where_txn = ''
+    project_where_ageing = ''
+    project_where_debtors = ''
     project_name = 'All Projects'
     if project_value and project_value != 'All':
         project_where = 'AND d.project_id = :proj_id'
         project_where_txn = 'AND t.project_id = :proj_id'
+        project_where_ageing = 'AND project_id = :proj_id'
+        project_where_debtors = 'AND project_id = :proj_id'
         try:
             params['proj_id'] = int(project_value)
         except (TypeError, ValueError):
@@ -248,17 +416,16 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             d.debtors_balance,
             d.deposit_balance,
             d.contract_start_date,
-            ca.stand_value,
+            st.sale_value AS stand_value,
             ROW_NUMBER() OVER (
                 PARTITION BY d.customer_account_id, d.project_id
                 ORDER BY d.due_date DESC
             ) AS rn
         FROM debtors d
         INNER JOIN projects p ON p.id = d.project_id
-        INNER JOIN customer_accounts ca ON ca.account_number = d.property_number AND ca.deleted = 0
+        LEFT JOIN stands st ON st.stand_number = d.property_number
         WHERE d.due_date <= :end_date
           AND d.status != 'PAIDUP'
-          AND d.debtors_balance != 0
           AND d.due_date >= :start_date
           {project_where}
     ),
@@ -325,23 +492,30 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         ], className='shadow-sm mb-4')
         return [], [], html.Div('No data available for the selected range.', className='text-muted'), deposit_analysis_card, {}
 
+    # If no debtors for the selected period, keep df as empty DataFrame but continue
+    if df is None or df.empty:
+        df = pd.DataFrame()
+
     deposit_analysis_values = {
         'count': 0,
         'Paid': 0,
         'Value of Invoice': 0.0,
-        'Amount': 0.0
+        'Amount': 0.0,
+        'Total Outstanding': 0.0
     }
     new_part_deposit_analysis_values = {
         'count': 0,
         'Paid': 0,
         'Value of Invoice': 0.0,
-        'Amount': 0.0
+        'Amount': 0.0,
+        'Total Outstanding': 0.0
     }
     new_full_deposit_analysis_values = {
         'count': 0,
         'Paid': 0,
         'Value of Invoice': 0.0,
-        'Amount': 0.0
+        'Amount': 0.0,
+        'Total Outstanding': 0.0
     }
 
     def _load_deposit_analysis(payment_category_filter, target_values):
@@ -354,11 +528,14 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                         PARTITION BY customer_account_id
                         ORDER BY transaction_date DESC
                     ) AS row_num
-                FROM aibesleengate.transactions t
-                WHERE transaction_date >= :start_date
+                FROM transactions t
+                WHERE transaction_date > :start_date
                   AND transaction_date <= :end_date
                   AND deleted = 0
+                  AND suspense = 1
                   AND posted = 0
+                  AND loan_balance >= 0
+                  AND payment_title_id = 1
                   AND transaction_type_id = 3
                   AND {payment_category_filter}
                   {project_where_txn}
@@ -367,9 +544,10 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                 COUNT(*) AS count,
                 COUNT(*) AS Paid,
                 COALESCE(SUM(ca.stand_value), 0) AS `Value of Invoice`,
-                COALESCE(SUM(rt.amount), 0) AS Amount
+                COALESCE(SUM(rt.amount), 0) AS Amount,
+                COALESCE(SUM(CASE WHEN rt.fee_due < 0 THEN 0 ELSE rt.fee_due END), 0) AS TotalOutstanding
             FROM ranked_transactions rt
-            LEFT JOIN aibesleengate.customer_accounts ca
+            LEFT JOIN customer_accounts ca
                 ON ca.id = rt.customer_account_id
             WHERE rt.row_num = 1;
             """
@@ -380,6 +558,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                 target_values['Paid'] = int(deposit_row['Paid']) if 'Paid' in deposit_row and deposit_row['Paid'] is not None else 0
                 target_values['Value of Invoice'] = float(deposit_row['Value of Invoice']) if 'Value of Invoice' in deposit_row and deposit_row['Value of Invoice'] is not None else 0.0
                 target_values['Amount'] = float(deposit_row['Amount']) if 'Amount' in deposit_row and deposit_row['Amount'] is not None else 0.0
+                target_values['Total Outstanding'] = float(deposit_row['TotalOutstanding']) if 'TotalOutstanding' in deposit_row and deposit_row['TotalOutstanding'] is not None else 0.0
         except Exception as e:
             print(f"Error running debtors deposit analysis query: {e}")
 
@@ -404,7 +583,53 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         pending_instalments_mask &= due_dates < contract_dates
     else:
         pending_instalments_mask &= False
-    full_deposit_pending_instalments_count = int(df.loc[pending_instalments_mask, 'customer_account_id'].nunique()) if 'customer_account_id' in df.columns else 0
+    if 'customer_account_id' in df.columns:
+        pending_customers_series = df.loc[pending_instalments_mask, 'customer_account_id'].dropna()
+        full_deposit_pending_instalments_count = int(pending_customers_series.nunique())
+        # Normalize and prepare list of unique customer ids for SQL filtering
+        pending_customers = set()
+        for v in pending_customers_series.unique():
+            try:
+                pending_customers.add(str(int(v)))
+            except Exception:
+                if v is not None and not (isinstance(v, float) and pd.isna(v)):
+                    pending_customers.add(str(v).strip())
+    else:
+        full_deposit_pending_instalments_count = 0
+        pending_customers = set()
+
+    # Compute how many of the pending instalment customers have qualifying transactions
+    full_deposit_paid_count = 0
+    try:
+        if pending_customers:
+            # Build quoted list for IN clause
+            quoted_ids = ','.join(f"'{cid}'" for cid in sorted(pending_customers))
+            paid_sql = f"""
+                SELECT DISTINCT customer_account_id
+                FROM transactions
+                WHERE transaction_type_id = 3
+                  AND payment_title_id = 2
+                  AND deleted = 0
+                  AND suspense = 1
+                  AND posted = 0
+                  AND transaction_date > :start_date
+                  AND transaction_date <= :end_date
+                  AND customer_account_id IN ({quoted_ids})
+                  {project_where_txn}
+            """
+            paid_df = pd.read_sql(text(paid_sql), engine, params=params)
+            if paid_df is not None and not paid_df.empty:
+                # Normalize returned ids similar to pending_customers
+                paid_ids = set()
+                for v in paid_df['customer_account_id'].dropna().unique():
+                    try:
+                        paid_ids.add(str(int(v)))
+                    except Exception:
+                        paid_ids.add(str(v).strip())
+                full_deposit_paid_count = len(paid_ids & pending_customers)
+    except Exception as e:
+        print(f"Error computing full deposit paid count: {e}")
+        full_deposit_paid_count = 0
 
     # Convert datetimes to strings for table
     for c in df.columns:
@@ -463,6 +688,14 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
 
     data.append(totals_row)
 
+    def normalize_customer_id(value):
+        if value is None or (isinstance(value, float) and pd.isna(value)):
+            return None
+        try:
+            return str(int(value))
+        except Exception:
+            return str(value).strip()
+
     def count_highest_positive_brackets(frame, value_columns):
         counts = {'30': 0, '60': 0, '90': 0, '120': 0, '120+': 0}
         if frame.empty:
@@ -486,6 +719,43 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
 
         return counts
 
+    def fetch_paid_transaction_accounts(account_ids):
+        if not account_ids:
+            return set()
+
+        sanitized_ids = []
+        for account_id in account_ids:
+            normalized = normalize_customer_id(account_id)
+            if normalized is not None and normalized != 'nan' and normalized != 'None':
+                sanitized_ids.append(normalized)
+
+        if not sanitized_ids:
+            return set()
+
+        # Deduplicate and build a safe comma-separated list for the IN clause.
+        sanitized_ids = sorted(set(sanitized_ids))
+        quoted_ids = ','.join(f"'{id_}'" for id_ in sanitized_ids)
+        transaction_sql = f'''
+            SELECT DISTINCT customer_account_id
+            FROM transactions
+            WHERE posted = 0
+              AND suspense = 1
+              AND deleted = 0
+              AND customer_account_id IN ({quoted_ids})
+        '''
+        try:
+            paid_df = pd.read_sql(text(transaction_sql), engine)
+            paid_ids = set()
+            if 'customer_account_id' in paid_df.columns:
+                for account_id in paid_df['customer_account_id'].dropna().unique():
+                    normalized = normalize_customer_id(account_id)
+                    if normalized is not None:
+                        paid_ids.add(normalized)
+            return paid_ids
+        except Exception as e:
+            print(f"Error fetching paid transaction accounts: {e}")
+            return set()
+
     instalment_bracket_counts = count_highest_positive_brackets(
         df,
         {
@@ -506,6 +776,44 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             '120+': 'bal_120_plus_deposit',
         }
     )
+
+    customer_brackets = {}
+    if not df.empty and 'customer_account_id' in df.columns:
+        bracket_columns = {
+            '30': 'bal_30_instalments',
+            '60': 'bal_60_instalments',
+            '90': 'bal_90_instalments',
+            '120': 'bal_120_instalments',
+            '120+': 'bal_120_plus_instalments',
+        }
+        for _, row in df.dropna(subset=['customer_account_id']).drop_duplicates(subset=['customer_account_id']).iterrows():
+            assigned_bracket = None
+            for bracket, column in bracket_columns.items():
+                try:
+                    value = float(pd.to_numeric(row[column], errors='coerce'))
+                except Exception:
+                    value = 0.0
+                if value > 0:
+                    assigned_bracket = bracket
+            if assigned_bracket:
+                customer_brackets[normalize_customer_id(row['customer_account_id'])] = assigned_bracket
+
+    paid_account_ids = fetch_paid_transaction_accounts(customer_brackets.keys())
+    instalment_bracket_paid_counts = {key: 0 for key in instalment_bracket_counts.keys()}
+    for account_id, bracket in customer_brackets.items():
+        if account_id in paid_account_ids:
+            instalment_bracket_paid_counts[bracket] += 1
+
+    instalment_bracket_amounts = {key: 0.0 for key in instalment_bracket_counts.keys()}
+    if not df.empty and 'customer_account_id' in df.columns and 'amount_due' in df.columns:
+        for _, row in df.dropna(subset=['customer_account_id']).iterrows():
+            account_id = normalize_customer_id(row['customer_account_id'])
+            if account_id in paid_account_ids and account_id in customer_brackets:
+                try:
+                    amount_due = float(pd.to_numeric(row['amount_due'], errors='coerce'))
+                except Exception:
+                    amount_due = 0.0
+                instalment_bracket_amounts[customer_brackets[account_id]] += max(amount_due, 0.0)
 
     ageing_totals_table = dbc.Table(
         [
@@ -568,28 +876,40 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                 html.Tr([
                     html.Th('Ageing Bracket'),
                     html.Th('Count'),
+                    html.Th('Paid'),
+                    html.Th('Amount Outstanding'),
                 ])
             ),
             html.Tbody([
                 html.Tr([
                     html.Th('120+'),
-                    html.Td(str(instalment_bracket_counts.get('120+', 0)))
+                    html.Td(str(instalment_bracket_counts.get('120+', 0))),
+                    html.Td(str(instalment_bracket_paid_counts.get('120+', 0))),
+                    html.Td(f"{instalment_bracket_amounts.get('120+', 0.0):,.2f}"),
                 ]),
                 html.Tr([
                     html.Th('120'),
-                    html.Td(str(instalment_bracket_counts.get('120', 0)))
+                    html.Td(str(instalment_bracket_counts.get('120', 0))),
+                    html.Td(str(instalment_bracket_paid_counts.get('120', 0))),
+                    html.Td(f"{instalment_bracket_amounts.get('120', 0.0):,.2f}"),
                 ]),
                 html.Tr([
                     html.Th('90'),
-                    html.Td(str(instalment_bracket_counts.get('90', 0)))
+                    html.Td(str(instalment_bracket_counts.get('90', 0))),
+                    html.Td(str(instalment_bracket_paid_counts.get('90', 0))),
+                    html.Td(f"{instalment_bracket_amounts.get('90', 0.0):,.2f}"),
                 ]),
                 html.Tr([
                     html.Th('60'),
-                    html.Td(str(instalment_bracket_counts.get('60', 0)))
+                    html.Td(str(instalment_bracket_counts.get('60', 0))),
+                    html.Td(str(instalment_bracket_paid_counts.get('60', 0))),
+                    html.Td(f"{instalment_bracket_amounts.get('60', 0.0):,.2f}"),
                 ]),
                 html.Tr([
                     html.Th('30'),
-                    html.Td(str(instalment_bracket_counts.get('30', 0)))
+                    html.Td(str(instalment_bracket_counts.get('30', 0))),
+                    html.Td(str(instalment_bracket_paid_counts.get('30', 0))),
+                    html.Td(f"{instalment_bracket_amounts.get('30', 0.0):,.2f}"),
                 ]),
             ])
         ],
@@ -610,10 +930,69 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             due_mask = pd.to_datetime(df['due_date'], errors='coerce') < pd.to_datetime(df['contract_start_date'], errors='coerce')
             combined_mask = deposit_mask & due_mask
             net_debtors_on_deposits = int(df.loc[combined_mask, 'customer_account_id'].nunique())
+            deposit_customers_series = df.loc[combined_mask, 'customer_account_id'].dropna()
+            # Normalize deposit customers to a set of strings
+            deposit_customers = set()
+            for v in deposit_customers_series.unique():
+                try:
+                    deposit_customers.add(str(int(v)))
+                except Exception:
+                    if v is not None and not (isinstance(v, float) and pd.isna(v)):
+                        deposit_customers.add(str(v).strip())
         else:
             net_debtors_on_deposits = 0
+            deposit_customers = set()
     except Exception:
         net_debtors_on_deposits = 0
+        deposit_customers = set()
+
+    # Customers on instalments are the keys of customer_brackets (already normalized there)
+    instalment_customers = set(customer_brackets.keys()) if customer_brackets else set()
+
+    # Compute how many of these customers have qualifying transactions (same criteria as Full Deposit Paid)
+    instalments_paid_count = 0
+    deposit_paid_count = 0
+    try:
+        # Helper to query transactions for a given set of customer ids
+        def _count_paid_for_customers(customer_id_set):
+            if not customer_id_set:
+                return 0
+            quoted_ids = ','.join(f"'{cid}'" for cid in sorted(customer_id_set))
+            paid_sql = f"""
+                SELECT DISTINCT customer_account_id
+                FROM transactions
+                WHERE transaction_type_id = 3
+                  AND payment_title_id = 2
+                  AND deleted = 0
+                  AND suspense = 1
+                  AND posted = 0
+                  AND transaction_date > :start_date
+                  AND transaction_date <= :end_date
+                  AND customer_account_id IN ({quoted_ids})
+                  {project_where_txn}
+            """
+            try:
+                paid_df = pd.read_sql(text(paid_sql), engine, params=params)
+                if paid_df is None or paid_df.empty:
+                    return 0
+                paid_ids = set()
+                for v in paid_df['customer_account_id'].dropna().unique():
+                    try:
+                        paid_ids.add(str(int(v)))
+                    except Exception:
+                        paid_ids.add(str(v).strip())
+                # Intersection with the original set
+                return len(paid_ids & set(customer_id_set))
+            except Exception as e:
+                print(f"Error counting paid transactions for customers: {e}")
+                return 0
+
+        instalments_paid_count = _count_paid_for_customers(instalment_customers)
+        deposit_paid_count = _count_paid_for_customers(deposit_customers)
+    except Exception as e:
+        print(f"Error computing instalments/deposit paid counts: {e}")
+        instalments_paid_count = 0
+        deposit_paid_count = 0
 
     debtor_instalments_analysis_table = dbc.Table(
         [
@@ -621,20 +1000,24 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                 html.Tr([
                     html.Th('Analysis'),
                     html.Th('Count'),
+                    html.Th('Paid'),
                 ])
             ),
             html.Tbody([
                 html.Tr([
                     html.Th('Full Deposit Pending Instalments'),
                     html.Td(f"{full_deposit_pending_instalments_count:,}"),
+                    html.Td(f"{full_deposit_paid_count:,}"),
                 ]),
                 html.Tr([
                     html.Th('Net Debtors on Instalments'),
                     html.Td(f"{net_debtors_on_instalments:,}"),
+                    html.Td(f"{instalments_paid_count:,}"),
                 ]),
                 html.Tr([
                     html.Th('Net Debtors on Deposits'),
                     html.Td(f"{net_debtors_on_deposits:,}"),
+                    html.Td(f"{deposit_paid_count:,}"),
                 ])
             ])
         ],
@@ -646,13 +1029,19 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
     )
 
     bracket_rows = [
-        {'Type': 'Bracket', 'Label': bracket, 'Count': instalment_bracket_counts.get(bracket, 0)}
+        {
+            'Type': 'Bracket',
+            'Label': bracket,
+            'Count': instalment_bracket_counts.get(bracket, 0),
+            'Paid': instalment_bracket_paid_counts.get(bracket, 0),
+            'Amount Outstanding': instalment_bracket_amounts.get(bracket, 0.0)
+        }
         for bracket in ['120+', '120', '90', '60', '30']
     ]
     analysis_rows = [
-        {'Type': 'Analysis', 'Label': 'Full Deposit Pending Instalments', 'Count': full_deposit_pending_instalments_count},
-        {'Type': 'Analysis', 'Label': 'Net Debtors on Instalments', 'Count': net_debtors_on_instalments},
-        {'Type': 'Analysis', 'Label': 'Net Debtors on Deposits', 'Count': net_debtors_on_deposits},
+        {'Type': 'Analysis', 'Label': 'Full Deposit Pending Instalments', 'Count': full_deposit_pending_instalments_count, 'Paid': full_deposit_paid_count},
+        {'Type': 'Analysis', 'Label': 'Net Debtors on Instalments', 'Count': net_debtors_on_instalments, 'Paid': instalments_paid_count},
+        {'Type': 'Analysis', 'Label': 'Net Debtors on Deposits', 'Count': net_debtors_on_deposits, 'Paid': deposit_paid_count},
     ]
     deposit_analysis_rows = [
         {
@@ -760,6 +1149,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                             html.Th('Count'),
                             html.Th('Paid'),
                             html.Th('Value of Invoice'),
+                            html.Th('Total Outstanding'),
                             html.Th('Amount'),
                         ])
                     ),
@@ -769,6 +1159,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                             html.Td(f"{deposit_analysis_values['count']:,}"),
                             html.Td(f"{deposit_analysis_values['Paid']:,}"),
                             html.Td(f"{deposit_analysis_values['Value of Invoice']:,.2f}"),
+                            html.Td(f"{deposit_analysis_values['Total Outstanding']:,.2f}"),
                             html.Td(f"{deposit_analysis_values['Amount']:,.2f}"),
                         ]),
                         html.Tr([
@@ -776,6 +1167,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                             html.Td(f"{new_part_deposit_analysis_values['count']:,}"),
                             html.Td(f"{new_part_deposit_analysis_values['Paid']:,}"),
                             html.Td(f"{new_part_deposit_analysis_values['Value of Invoice']:,.2f}"),
+                            html.Td(f"{new_part_deposit_analysis_values['Total Outstanding']:,.2f}"),
                             html.Td(f"{new_part_deposit_analysis_values['Amount']:,.2f}"),
                         ]),
                         html.Tr([
@@ -783,6 +1175,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                             html.Td(f"{new_full_deposit_analysis_values['count']:,}"),
                             html.Td(f"{new_full_deposit_analysis_values['Paid']:,}"),
                             html.Td(f"{new_full_deposit_analysis_values['Value of Invoice']:,.2f}"),
+                            html.Td(f"{new_full_deposit_analysis_values['Total Outstanding']:,.2f}"),
                             html.Td(f"{new_full_deposit_analysis_values['Amount']:,.2f}"),
                         ])
                     ])
@@ -824,13 +1217,25 @@ def _send_csv_with_heading(df, filename, heading_lines):
 
 @callback(
     Output('ageing-filter-collapse', 'is_open'),
+    Input('filter-toggle-store', 'data'),
     Input('ageing-filter-toggle-btn', 'n_clicks'),
-    State('ageing-filter-collapse', 'is_open')
+    State('ageing-filter-collapse', 'is_open'),
+    prevent_initial_call=True
 )
-def toggle_ageing_filter_collapse(n_clicks, is_open):
-    if n_clicks and n_clicks > 0:
+def toggle_ageing_filter_collapse(filter_data, n_clicks, is_open):
+    # Toggle collapse when the global appbar filter icon updates the shared store or when the floating button is clicked
+    triggered = dash.callback_context.triggered
+    if not triggered:
+        return is_open
+    trigger_id = triggered[0]['prop_id'].split('.')[0]
+    if trigger_id == 'filter-toggle-store':
+        if not filter_data:
+            return is_open
         return not is_open
-    return is_open if is_open is not None else False
+    elif trigger_id == 'ageing-filter-toggle-btn':
+        # Button clicked
+        return not is_open
+    return is_open
 
 
 @callback(

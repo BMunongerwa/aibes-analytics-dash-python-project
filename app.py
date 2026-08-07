@@ -22,7 +22,7 @@ from pystray import MenuItem as item
 import pystray
 from PIL import Image
 import threading
-from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis, reports_view, settings, chatbot, login, signup, profile, debtors, custom_analysis, audit_log, ageing_analysis
+from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis, reports_view, settings, chatbot, login, signup, profile, debtors, custom_analysis, audit_log, ageing_analysis_new
 from apps.auth import initialize_auth_table
 from apps.audit import initialize_audit_table, log_audit_event
 
@@ -350,7 +350,7 @@ def initialize_database_tables():
 
 # Import apps after basic app initialization but before layout definition
 try:
-    from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis,  reports_view, settings, chatbot, login, signup, profile, audit_log, ageing_analysis
+    from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis,  reports_view, settings, chatbot, login, signup, profile, audit_log, ageing_analysis_new
     from apps.auth import initialize_auth_table
 except Exception as e:
     logger.warning(f"Error importing apps: {e}")
@@ -787,7 +787,7 @@ app.validation_layout = html.Div([
     profile.layout,
     debtors.layout,
     audit_log.layout,
-ageing_analysis.layout,
+ageing_analysis_new.layout,
 
 ])
 
@@ -863,6 +863,30 @@ app.clientside_callback(
     [State('sidebar-state', 'data')]
 )
 
+
+# Update sidebar toggle appearance (icon, rotation) when sidebar state changes
+@callback(
+    Output('sidebar-toggle', 'children'),
+    Output('sidebar-toggle', 'style'),
+    Output('sidebar-toggle', 'title'),
+    Input('sidebar-state', 'data')
+)
+def _update_sidebar_toggle(sidebar_state):
+    """Animate and update the sidebar toggle icon based on sidebar expanded/collapsed state."""
+    base_style = {"fontSize": "1.1rem", "backgroundColor": "transparent", "color": "#092f53", "transition": "transform 300ms ease"}
+    # Show fa-bars when closed, fa-times (X) when open, with rotation animation
+    if sidebar_state:
+        # Sidebar is expanded -> show X to indicate close
+        icon = html.I(className="fas fa-bars")
+        style = {**base_style, 'transform': 'rotate(0deg)'}
+        title = 'Collapse sidebar'
+    else:
+        # Sidebar is collapsed -> show bars to indicate open
+        icon = html.I(className="fas fa-times")
+        style = {**base_style, 'transform': 'rotate(90deg)'}
+        title = 'Expand sidebar'
+    return icon, style, title
+
 # Update connection status and auth button in appbar
 @callback(
     [Output('appbar-connection-status', 'children'),
@@ -916,7 +940,8 @@ def update_appbar_components(pathname, assistant_store):
         '/apps/debtors',
         '/apps/sales_analysis',
         '/apps/custom_analysis',
-        '/apps/ageing_analysis'
+        '/apps/ageing_analysis',
+        '/apps/ageing_analysis_new'
     ]
     show_filter = pathname in pages_with_filters
     filter_btn_style = {
@@ -1146,6 +1171,7 @@ def display_page(pathname, logout_clicks):
         '/apps/sales_analysis',
         '/apps/agent_analysis',
         '/apps/ageing_analysis', 
+        '/apps/ageing_analysis_new',
         '/apps/reports_view',
         '/apps/audit_log',
         '/apps/custom_analysis',
@@ -1231,8 +1257,8 @@ def display_page(pathname, logout_clicks):
         return land_bank_analysis.layout
     elif pathname == '/apps/sales_analysis':
         return sales_analysis.layout
-    elif pathname == '/apps/ageing_analysis':
-        return ageing_analysis.layout
+    elif pathname in ['/apps/ageing_analysis', '/apps/ageing_analysis_new']:
+        return ageing_analysis_new.layout
     elif pathname == '/apps/chatbot':
         return chatbot.layout
     elif pathname == '/apps/reports_view':

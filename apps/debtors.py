@@ -2209,7 +2209,8 @@ def build_debtors_deposit_details_query(period_start, period_end):
        SELECT
            e.project_id,
            COUNT(*) AS existing_deposit_count,
-           COALESCE(SUM(ca.stand_value), 0) AS existing_deposit_value_of_invoice
+           COALESCE(SUM(ca.stand_value), 0) AS existing_deposit_value_of_invoice,
+           GROUP_CONCAT(DISTINCT e.customer_account_id SEPARATOR ',') AS existing_deposit_customer_ids
        FROM existing_deposit_accounts e
        LEFT JOIN customer_accounts ca ON ca.id = e.customer_account_id
        GROUP BY e.project_id
@@ -2218,7 +2219,8 @@ def build_debtors_deposit_details_query(period_start, period_end):
        SELECT
            e.project_id,
            COUNT(DISTINCT e.customer_account_id) AS existing_deposit_paid_customers,
-           COALESCE(SUM(t.amount), 0) AS existing_deposit_amount
+           COALESCE(SUM(t.amount), 0) AS existing_deposit_amount,
+           GROUP_CONCAT(DISTINCT e.customer_account_id SEPARATOR ',') AS existing_deposit_paid_customer_ids
        FROM existing_deposit_accounts e
        INNER JOIN paid_deposit_transactions p
            ON p.project_id = e.project_id
@@ -2238,7 +2240,8 @@ def build_debtors_deposit_details_query(period_start, period_end):
        SELECT
            np.project_id,
            COUNT(*) AS new_part_deposit_count,
-           COALESCE(SUM(ca.stand_value), 0) AS new_part_deposit_value_of_invoice
+           COALESCE(SUM(ca.stand_value), 0) AS new_part_deposit_value_of_invoice,
+           GROUP_CONCAT(DISTINCT np.customer_account_id SEPARATOR ',') AS new_part_deposit_customer_ids
        FROM new_part_deposit_accounts np
        LEFT JOIN customer_accounts ca ON ca.id = np.customer_account_id
        GROUP BY np.project_id
@@ -2247,7 +2250,8 @@ def build_debtors_deposit_details_query(period_start, period_end):
        SELECT
            np.project_id,
            COUNT(DISTINCT np.customer_account_id) AS new_part_deposit_paid_customers,
-           COALESCE(SUM(t.amount), 0) AS new_part_deposit_amount
+           COALESCE(SUM(t.amount), 0) AS new_part_deposit_amount,
+           GROUP_CONCAT(DISTINCT np.customer_account_id SEPARATOR ',') AS new_part_deposit_paid_customer_ids
        FROM new_part_deposit_accounts np
        INNER JOIN paid_deposit_transactions p
            ON p.project_id = np.project_id
@@ -2267,7 +2271,8 @@ def build_debtors_deposit_details_query(period_start, period_end):
        SELECT
            nf.project_id,
            COUNT(*) AS new_full_deposit_count,
-           COALESCE(SUM(ca.stand_value), 0) AS new_full_deposit_value_of_invoice
+           COALESCE(SUM(ca.stand_value), 0) AS new_full_deposit_value_of_invoice,
+           GROUP_CONCAT(DISTINCT nf.customer_account_id SEPARATOR ',') AS new_full_deposit_customer_ids
        FROM new_full_deposit_accounts nf
        LEFT JOIN customer_accounts ca ON ca.id = nf.customer_account_id
        GROUP BY nf.project_id
@@ -2276,7 +2281,8 @@ def build_debtors_deposit_details_query(period_start, period_end):
        SELECT
            nf.project_id,
            COUNT(DISTINCT nf.customer_account_id) AS new_full_deposit_paid_customers,
-           COALESCE(SUM(t.amount), 0) AS new_full_deposit_amount
+           COALESCE(SUM(t.amount), 0) AS new_full_deposit_amount,
+           GROUP_CONCAT(DISTINCT nf.customer_account_id SEPARATOR ',') AS new_full_deposit_paid_customer_ids
        FROM new_full_deposit_accounts nf
        INNER JOIN paid_deposit_transactions p
            ON p.project_id = nf.project_id
@@ -2305,7 +2311,13 @@ def build_debtors_deposit_details_query(period_start, period_end):
        COALESCE(nf.new_full_deposit_count, 0) AS new_full_deposit_count,
        COALESCE(nfp.new_full_deposit_paid_customers, 0) AS new_full_deposit_paid_customers,
        COALESCE(nf.new_full_deposit_value_of_invoice, 0) AS new_full_deposit_value_of_invoice,
-       COALESCE(nfp.new_full_deposit_amount, 0) AS new_full_deposit_amount
+       COALESCE(nfp.new_full_deposit_amount, 0) AS new_full_deposit_amount,
+       COALESCE(ed.existing_deposit_customer_ids, '') AS existing_deposit_customer_ids,
+       COALESCE(ep.existing_deposit_paid_customer_ids, '') AS existing_deposit_paid_customer_ids,
+       COALESCE(np.new_part_deposit_customer_ids, '') AS new_part_deposit_customer_ids,
+       COALESCE(npp.new_part_deposit_paid_customer_ids, '') AS new_part_deposit_paid_customer_ids,
+       COALESCE(nf.new_full_deposit_customer_ids, '') AS new_full_deposit_customer_ids,
+       COALESCE(nfp.new_full_deposit_paid_customer_ids, '') AS new_full_deposit_paid_customer_ids
    FROM projects p
    LEFT JOIN existing_deposit_summary ed ON ed.project_id = p.id
    LEFT JOIN existing_deposit_paid_summary ep ON ep.project_id = p.id
@@ -2322,7 +2334,28 @@ def build_debtors_deposit_details_table_segments(rows):
    grouped_rows = {}
    for row in rows:
        project_name = row[0] or "Unknown"
-       if len(row) >= 13:
+       # Expecting the SELECT to return the base counts/amounts followed by the GROUP_CONCAT id lists
+       # Column mapping (zero-based):
+       # 0 project_name
+       # 1 existing_deposit_count
+       # 2 existing_deposit_paid_customers
+       # 3 existing_deposit_value_of_invoice
+       # 4 existing_deposit_amount
+       # 5 new_part_deposit_count
+       # 6 new_part_deposit_paid_customers
+       # 7 new_part_deposit_value_of_invoice
+       # 8 new_part_deposit_amount
+       # 9 new_full_deposit_count
+       # 10 new_full_deposit_paid_customers
+       # 11 new_full_deposit_value_of_invoice
+       # 12 new_full_deposit_amount
+       # 13 existing_deposit_customer_ids
+       # 14 existing_deposit_paid_customer_ids
+       # 15 new_part_deposit_customer_ids
+       # 16 new_part_deposit_paid_customer_ids
+       # 17 new_full_deposit_customer_ids
+       # 18 new_full_deposit_paid_customer_ids
+       if len(row) >= 19:
            existing_count = row[1]
            existing_paid = row[2]
            existing_value = row[3]
@@ -2335,6 +2368,12 @@ def build_debtors_deposit_details_table_segments(rows):
            new_full_paid = row[10]
            new_full_value = row[11]
            new_full_amount = row[12]
+           existing_customer_ids = row[13]
+           existing_paid_customer_ids = row[14]
+           new_part_customer_ids = row[15]
+           new_part_paid_customer_ids = row[16]
+           new_full_customer_ids = row[17]
+           new_full_paid_customer_ids = row[18]
        else:
            existing_count = row[1] if len(row) > 1 else 0
            existing_paid = row[2] if len(row) > 2 else existing_count
@@ -2348,6 +2387,14 @@ def build_debtors_deposit_details_table_segments(rows):
            new_full_paid = row[10] if len(row) > 10 else new_full_count
            new_full_value = row[11] if len(row) > 11 else 0
            new_full_amount = row[12] if len(row) > 12 else new_full_value
+           existing_customer_ids = row[13] if len(row) > 13 else ''
+           existing_paid_customer_ids = row[14] if len(row) > 14 else ''
+           new_part_customer_ids = row[15] if len(row) > 15 else ''
+           new_part_paid_customer_ids = row[16] if len(row) > 16 else ''
+           new_full_customer_ids = row[17] if len(row) > 17 else ''
+           new_full_paid_customer_ids = row[18] if len(row) > 18 else ''
+           new_full_value = row[11] if len(row) > 11 else 0
+           new_full_amount = row[12] if len(row) > 12 else new_full_value
 
        grouped_rows.setdefault(project_name, []).extend([
            {
@@ -2356,6 +2403,9 @@ def build_debtors_deposit_details_table_segments(rows):
                "paid": int(existing_paid) if existing_paid is not None else 0,
                "value_of_invoice": float(existing_value) if existing_value is not None else 0.0,
                "amount": float(existing_amount) if existing_amount is not None else 0.0,
+               # include comma-separated customer ids from SQL if present
+               "customer_account_ids": str(existing_customer_ids) if existing_customer_ids is not None else '',
+               "paid_customer_account_ids": str(existing_paid_customer_ids) if existing_paid_customer_ids is not None else '',
            },
            {
                "deposit_type": "New Part Deposit",
@@ -2363,6 +2413,8 @@ def build_debtors_deposit_details_table_segments(rows):
                "paid": int(new_part_paid) if new_part_paid is not None else 0,
                "value_of_invoice": float(new_part_value) if new_part_value is not None else 0.0,
                "amount": float(new_part_amount) if new_part_amount is not None else 0.0,
+               "customer_account_ids": str(new_part_customer_ids) if new_part_customer_ids is not None else '',
+               "paid_customer_account_ids": str(new_part_paid_customer_ids) if new_part_paid_customer_ids is not None else '',
            },
            {
                "deposit_type": "New Full Deposit",
@@ -2370,6 +2422,8 @@ def build_debtors_deposit_details_table_segments(rows):
                "paid": int(new_full_paid) if new_full_paid is not None else 0,
                "value_of_invoice": float(new_full_value) if new_full_value is not None else 0.0,
                "amount": float(new_full_amount) if new_full_amount is not None else 0.0,
+               "customer_account_ids": str(new_full_customer_ids) if new_full_customer_ids is not None else '',
+               "paid_customer_account_ids": str(new_full_paid_customer_ids) if new_full_paid_customer_ids is not None else '',
            },
        ])
 
@@ -2448,6 +2502,7 @@ def update_debtors_deposit_details(period_type, deposit_year, deposit_month, dep
             table_columns = [
                 {"name": "Deposit Type", "id": "deposit_type"},
                 {"name": "Customer Count", "id": "customer_count"},
+                {"name": "Customer Account IDs", "id": "customer_account_ids"},
                 {"name": "Customer Count (Prev)", "id": "customer_count_prev"},
                 {"name": "Count Diff", "id": "customer_count_diff"},
                 {"name": "Paid", "id": "paid"},
@@ -2483,6 +2538,7 @@ def update_debtors_deposit_details(period_type, deposit_year, deposit_month, dep
                     merged = {
                         'deposit_type': r.get('deposit_type'),
                         'customer_count': cust_curr,
+                        'customer_account_ids': r.get('customer_account_ids', ''),
                         'customer_count_prev': cust_prev,
                         'customer_count_diff': cust_curr - cust_prev,
                         'paid': paid_curr,
