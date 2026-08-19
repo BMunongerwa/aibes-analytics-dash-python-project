@@ -17,7 +17,7 @@ def get_user_db_engine():
         try:
             engine = create_engine(session['db_connection_string'])
             return engine
-        except Exception as e:
+        except builtins.Exception as e:
             print(f"Database connection error: {e}")
             return None
     return None
@@ -59,7 +59,7 @@ layout = html.Div([
                     ]),
 
                     html.Div(
-                        dbc.Button('Download Debtor List CSV', id='download-debtors-btn', color='secondary', size='sm'),
+                        dbc.Button('Download Debtor List CSV', id='download-debtors-btn', color='success', size='sm'),
                         className='d-flex justify-content-end mb-2'
                     ),
                     html.Div(id='debtors-list-totals-container', className='mt-3'),
@@ -97,9 +97,6 @@ layout = html.Div([
                                         )
                                     ], width=12, md=12),
 
-                                    dbc.Col([
-                                        dbc.Button([html.I(className='fas fa-sync-alt me-2'), 'Refresh'], id='ageing-new-refresh-btn', color='primary', className='w-100')
-                                    ], width=12, md=12)
                                 ], className='g-3')
                             ])
                         ], className='h-100 shadow-sm', style={'height': '110vh', 'minHeight': '110vh'}),
@@ -229,8 +226,22 @@ def populate_initial_visuals(pathname, start_date, end_date, project_value):
             proj_df = pd.read_sql(proj_q, conn, params=params)
         proj_fig = None
         if proj_df is not None and not proj_df.empty:
-            proj_fig = go.Figure(go.Bar(x=proj_df['project_name'], y=proj_df['debtor_count']))
-            proj_fig.update_layout(title=f'Debtors by Project ({s_date} to {e_date})', xaxis_title='Project', yaxis_title='Debtor Count')
+            proj_fig = go.Figure(
+                go.Pie(
+                    labels=proj_df['project_name'].astype(str),
+                    values=proj_df['debtor_count'],
+                    hole=0.45,
+                    pull=[0.08] * len(proj_df),
+                    textinfo='label+percent',
+                    hovertemplate='<b>%{label}</b><br>Debtors: %{value}<extra></extra>'
+                )
+            )
+            proj_fig.update_layout(
+                title=f'Debtors by Project ({s_date} to {e_date})',
+                width=700,
+                height=500,
+                margin=dict(l=20, r=20, t=50, b=20)
+            )
         else:
             proj_fig = go.Figure()
             proj_fig.update_layout(title=f'No debtor records for selected period ({s_date} to {e_date})')
@@ -344,16 +355,15 @@ def populate_due_date_range(pathname):
     Output('debtors-list-totals-container', 'children'),
     Output('debtors-deposit-analysis-container', 'children'),
     Output('ageing-debtors-store', 'data'),
-    Input('ageing-new-refresh-btn', 'n_clicks'),
     Input('url', 'pathname'),
-    State('ageing-debtors-due-range', 'start_date'),
-    State('ageing-debtors-due-range', 'end_date'),
-    State('ageing-new-project-dropdown', 'value'),
+    Input('ageing-debtors-due-range', 'start_date'),
+    Input('ageing-debtors-due-range', 'end_date'),
+    Input('ageing-new-project-dropdown', 'value'),
     prevent_initial_call=True
 )
-def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value):
+def refresh_debtors_list(pathname, start_date, end_date, project_value):
     if pathname is None or ('ageing_analysis' not in pathname):
-        return dash.no_update, dash.no_update, dash.no_update
+        return dash.no_update, dash.no_update, dash.no_update, dash.no_update, dash.no_update
 
     engine = get_user_db_engine()
     if engine is None:
@@ -545,7 +555,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                 COUNT(*) AS Paid,
                 COALESCE(SUM(ca.stand_value), 0) AS `Value of Invoice`,
                 COALESCE(SUM(rt.amount), 0) AS Amount,
-                COALESCE(SUM(CASE WHEN rt.fee_due < 0 THEN 0 ELSE rt.fee_due END), 0) AS TotalOutstanding
+                COALESCE(SUM(CASE WHEN rt.loan_balance < 0 THEN 0 ELSE rt.loan_balance END), 0) AS TotalOutstanding
             FROM ranked_transactions rt
             LEFT JOIN customer_accounts ca
                 ON ca.id = rt.customer_account_id
@@ -820,11 +830,11 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             html.Thead(
                 html.Tr([
                     html.Th('Category'),
-                    html.Th('30'),
-                    html.Th('60'),
-                    html.Th('90'),
-                    html.Th('120'),
-                    html.Th('120+'),
+                    html.Th('0-30 Days'),
+                    html.Th('31-60 Days'),
+                    html.Th('61-90 Days'),
+                    html.Th('91-120 Days'),
+                    html.Th('Over 120 Days'),
                 ])
             ),
             html.Tbody([
@@ -882,31 +892,31 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
             ),
             html.Tbody([
                 html.Tr([
-                    html.Th('120+'),
+                    html.Th('Over 120 Days'),
                     html.Td(str(instalment_bracket_counts.get('120+', 0))),
                     html.Td(str(instalment_bracket_paid_counts.get('120+', 0))),
                     html.Td(f"{instalment_bracket_amounts.get('120+', 0.0):,.2f}"),
                 ]),
                 html.Tr([
-                    html.Th('120'),
+                    html.Th('91-120 Days'),
                     html.Td(str(instalment_bracket_counts.get('120', 0))),
                     html.Td(str(instalment_bracket_paid_counts.get('120', 0))),
                     html.Td(f"{instalment_bracket_amounts.get('120', 0.0):,.2f}"),
                 ]),
                 html.Tr([
-                    html.Th('90'),
+                    html.Th('61-90 Days'),
                     html.Td(str(instalment_bracket_counts.get('90', 0))),
                     html.Td(str(instalment_bracket_paid_counts.get('90', 0))),
                     html.Td(f"{instalment_bracket_amounts.get('90', 0.0):,.2f}"),
                 ]),
                 html.Tr([
-                    html.Th('60'),
+                    html.Th('31-60 Days'),
                     html.Td(str(instalment_bracket_counts.get('60', 0))),
                     html.Td(str(instalment_bracket_paid_counts.get('60', 0))),
                     html.Td(f"{instalment_bracket_amounts.get('60', 0.0):,.2f}"),
                 ]),
                 html.Tr([
-                    html.Th('30'),
+                    html.Th('0-30 Days'),
                     html.Td(str(instalment_bracket_counts.get('30', 0))),
                     html.Td(str(instalment_bracket_paid_counts.get('30', 0))),
                     html.Td(f"{instalment_bracket_amounts.get('30', 0.0):,.2f}"),
@@ -994,6 +1004,32 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         instalments_paid_count = 0
         deposit_paid_count = 0
 
+    full_deposit_pending_instalments_amount = 0.0
+    net_debtors_on_instalments_amount = float(sum(instalment_bracket_amounts.values())) if instalment_bracket_amounts else 0.0
+    net_debtors_on_deposits_amount = 0.0
+
+    try:
+        if 'amount_due' in df.columns:
+            full_deposit_pending_instalments_amount = float(
+                pd.to_numeric(df.loc[pending_instalments_mask, 'amount_due'], errors='coerce')
+                .fillna(0)
+                .clip(lower=0)
+                .sum()
+            ) if not df.empty else 0.0
+
+        if 'amount_due' in df.columns and 'customer_account_id' in df.columns and 'deposit_balance' in df.columns and 'due_date' in df.columns and 'contract_start_date' in df.columns:
+            deposit_mask = pd.to_numeric(df['deposit_balance'], errors='coerce') > 0
+            due_mask = pd.to_datetime(df['due_date'], errors='coerce') < pd.to_datetime(df['contract_start_date'], errors='coerce')
+            net_debtors_on_deposits_amount = float(
+                pd.to_numeric(df.loc[deposit_mask & due_mask, 'amount_due'], errors='coerce')
+                .fillna(0)
+                .clip(lower=0)
+                .sum()
+            ) if not df.empty else 0.0
+    except Exception:
+        full_deposit_pending_instalments_amount = 0.0
+        net_debtors_on_deposits_amount = 0.0
+
     debtor_instalments_analysis_table = dbc.Table(
         [
             html.Thead(
@@ -1001,6 +1037,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                     html.Th('Analysis'),
                     html.Th('Count'),
                     html.Th('Paid'),
+                    html.Th('Amount Outstanding'),
                 ])
             ),
             html.Tbody([
@@ -1008,16 +1045,19 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
                     html.Th('Full Deposit Pending Instalments'),
                     html.Td(f"{full_deposit_pending_instalments_count:,}"),
                     html.Td(f"{full_deposit_paid_count:,}"),
+                    html.Td(f"{full_deposit_pending_instalments_amount:,.2f}"),
                 ]),
                 html.Tr([
                     html.Th('Net Debtors on Instalments'),
                     html.Td(f"{net_debtors_on_instalments:,}"),
                     html.Td(f"{instalments_paid_count:,}"),
+                    html.Td(f"{net_debtors_on_instalments_amount:,.2f}"),
                 ]),
                 html.Tr([
                     html.Th('Net Debtors on Deposits'),
                     html.Td(f"{net_debtors_on_deposits:,}"),
                     html.Td(f"{deposit_paid_count:,}"),
+                    html.Td(f"{net_debtors_on_deposits_amount:,.2f}"),
                 ])
             ])
         ],
@@ -1039,9 +1079,9 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         for bracket in ['120+', '120', '90', '60', '30']
     ]
     analysis_rows = [
-        {'Type': 'Analysis', 'Label': 'Full Deposit Pending Instalments', 'Count': full_deposit_pending_instalments_count, 'Paid': full_deposit_paid_count},
-        {'Type': 'Analysis', 'Label': 'Net Debtors on Instalments', 'Count': net_debtors_on_instalments, 'Paid': instalments_paid_count},
-        {'Type': 'Analysis', 'Label': 'Net Debtors on Deposits', 'Count': net_debtors_on_deposits, 'Paid': deposit_paid_count},
+        {'Type': 'Analysis', 'Label': 'Full Deposit Pending Instalments', 'Count': full_deposit_pending_instalments_count, 'Paid': full_deposit_paid_count, 'Amount Outstanding': full_deposit_pending_instalments_amount},
+        {'Type': 'Analysis', 'Label': 'Net Debtors on Instalments', 'Count': net_debtors_on_instalments, 'Paid': instalments_paid_count, 'Amount Outstanding': net_debtors_on_instalments_amount},
+        {'Type': 'Analysis', 'Label': 'Net Debtors on Deposits', 'Count': net_debtors_on_deposits, 'Paid': deposit_paid_count, 'Amount Outstanding': net_debtors_on_deposits_amount},
     ]
     deposit_analysis_rows = [
         {
@@ -1087,7 +1127,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         dbc.CardHeader(
             dbc.Row([
                 dbc.Col(html.H6('Totals', className='mb-0')),
-                dbc.Col(dbc.Button('Download CSV', id='download-totals-btn', color='secondary', size='sm'), width='auto')
+                dbc.Col(dbc.Button('Download CSV', id='download-totals-btn', color='success', size='sm'), width='auto')
             ], align='center', className='g-0')
         ),
         dbc.CardBody([
@@ -1109,7 +1149,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         dbc.CardHeader(
             dbc.Row([
                 dbc.Col(html.H6('Debtor Instalments Analysis (Brackets)', className='mb-0')),
-                dbc.Col(dbc.Button('Download CSV', id='download-brackets-btn', color='secondary', size='sm'), width='auto')
+                dbc.Col(dbc.Button('Download CSV', id='download-brackets-btn', color='success', size='sm'), width='auto')
             ], align='center', className='g-0')
         ),
         dbc.CardBody([
@@ -1137,7 +1177,7 @@ def refresh_debtors_list(n_clicks, pathname, start_date, end_date, project_value
         dbc.CardHeader(
             dbc.Row([
                 dbc.Col(html.H6('DEBTORS DEPOSIT ANALYSIS', className='mb-0')),
-                dbc.Col(dbc.Button('Download CSV', id='download-deposit-analysis-btn', color='secondary', size='sm'), width='auto')
+                dbc.Col(dbc.Button('Download CSV', id='download-deposit-analysis-btn', color='success', size='sm'), width='auto')
             ], align='center', className='g-0')
         ),
         dbc.CardBody([

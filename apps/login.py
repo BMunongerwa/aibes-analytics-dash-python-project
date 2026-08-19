@@ -5,6 +5,7 @@ from flask import session
 from sqlalchemy import create_engine, text
 from apps.auth import login_user, initialize_auth_table
 from apps.audit import log_audit_event
+from database_setup import ensure_database_connection
 import datetime
 import logging
 import threading
@@ -163,6 +164,7 @@ def check_connection_status(pathname):
                 dismissable=True
             )
 
+        ensure_database_connection(session)
         db_connection_string = session.get('db_connection_string')
         
         if db_connection_string:
@@ -210,6 +212,7 @@ def handle_login(n_clicks, username, password, remember):
     """Handle login button click"""
     
     # Check database connection
+    ensure_database_connection(session)
     db_connection_string = session.get('db_connection_string')
     if not db_connection_string:
         alert = dbc.Alert(

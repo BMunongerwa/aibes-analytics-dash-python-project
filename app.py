@@ -25,6 +25,7 @@ import threading
 from apps import home, dashboard, db_connection, land_bank_analysis, sales_analysis, reports_view, settings, chatbot, login, signup, profile, debtors, custom_analysis, audit_log, ageing_analysis_new
 from apps.auth import initialize_auth_table
 from apps.audit import initialize_audit_table, log_audit_event
+from database_setup import ensure_database_connection
 
 # Handle PyInstaller paths early for logging
 if getattr(sys, 'frozen', False):
@@ -138,6 +139,12 @@ def signal_handler(sig, frame):
 
 signal.signal(signal.SIGTERM, signal_handler)
 signal.signal(signal.SIGINT, signal_handler)
+
+@app.server.before_request
+def auto_configure_database_connection():
+    """Try to configure a default database connection automatically when the app starts."""
+    ensure_database_connection(session)
+
 
 # Session timeout enforcement
 @app.server.before_request
@@ -518,15 +525,39 @@ def create_top_appbar():
                              style={"backgroundColor": "#f8f9fa"}),
                     # Action Icons
                     html.Div([
-                        # Global page filter toggle
+                        # Global page filter toggle with animated transition between filter and close icons
                         dbc.Button(
-                            html.I(className="fas fa-sliders-h"),
+                            html.Span([
+                                html.I(className="fas fa-sliders-h", id="appbar-filter-icon-sliders", style={
+                                    "position": "absolute",
+                                    "top": "50%",
+                                    "left": "50%",
+                                    "transform": "translate(-50%, -50%) rotate(0deg)",
+                                    "transition": "opacity 300ms ease, transform 300ms ease",
+                                    "opacity": "1",
+                                }),
+                                html.I(className="fas fa-times", id="appbar-filter-icon-times", style={
+                                    "position": "absolute",
+                                    "top": "50%",
+                                    "left": "50%",
+                                    "transform": "translate(-50%, -50%) rotate(90deg)",
+                                    "transition": "opacity 300ms ease, transform 300ms ease",
+                                    "opacity": "0",
+                                }),
+                            ], style={
+                                "position": "relative",
+                                "display": "inline-flex",
+                                "width": "1.2rem",
+                                "height": "1.2rem",
+                                "alignItems": "center",
+                                "justifyContent": "center",
+                            }),
                             id="appbar-filter-toggle-btn",
                             color="#092f53",
                             size="sm",
                             className="btn-sm border-0 shadow-none",
-                            title="Toggle Filters",
-                            style={"fontSize": "1rem", "backgroundColor": "transparent"}
+                            title="Open Filters",
+                            style={"fontSize": "1rem", "backgroundColor": "transparent", "width": "38px", "height": "38px", "transition": "transform 300ms ease, color 300ms ease"}
                         ),
                     ], className="d-flex align-items-center gap-2 me-3"),
                     # Auth Area
@@ -558,14 +589,50 @@ def create_top_appbar():
 # Shared topbar filter toggle callback
 @callback(
     Output("filter-toggle-store", "data"),
+    Output("filter-open-store", "data"),
     Input("appbar-filter-toggle-btn", "n_clicks"),
     State("filter-toggle-store", "data"),
+    State("filter-open-store", "data"),
     prevent_initial_call=True
 )
-def toggle_appbar_filter(n_clicks, filter_data):
+def toggle_appbar_filter(n_clicks, filter_data, is_open):
     if not filter_data:
         filter_data = {"toggle": 0}
-    return {"toggle": filter_data.get("toggle", 0) + 1}
+    if is_open is None:
+        is_open = False
+    return {"toggle": filter_data.get("toggle", 0) + 1}, not is_open
+
+@callback(
+    Output('appbar-filter-icon-sliders', 'style'),
+    Output('appbar-filter-icon-times', 'style'),
+    Output('appbar-filter-toggle-btn', 'title'),
+    Input('filter-open-store', 'data')
+)
+def update_appbar_filter_icon(is_open):
+    slider_style = {
+        "position": "absolute",
+        "top": "50%",
+        "left": "50%",
+        "transform": "translate(-50%, -50%)",
+        "transition": "opacity 300ms ease, transform 300ms ease",
+        "opacity": "1",
+    }
+    times_style = {
+        "position": "absolute",
+        "top": "50%",
+        "left": "50%",
+        "transform": "translate(-50%, -50%) rotate(90deg)",
+        "transition": "opacity 300ms ease, transform 300ms ease",
+        "opacity": "0",
+    }
+    if is_open:
+        slider_style["opacity"] = "0"
+        slider_style["transform"] = "translate(-50%, -50%) rotate(-15deg) scale(0.8)"
+        times_style["opacity"] = "1"
+        times_style["transform"] = "translate(-50%, -50%) rotate(0deg) scale(1)"
+        return slider_style, times_style, 'Close Filters'
+
+    return slider_style, times_style, 'Open Filters'
 
 # Create sidebar component
 def create_sidebar():
@@ -701,6 +768,8 @@ app.layout = html.Div([
     dcc.Store(id='sidebar-state', data=True),  # True = expanded, False = collapsed
     # Shared filter-toggle event for page-specific collapses
     dcc.Store(id='filter-toggle-store', data={'toggle': 0}),
+    # Shared store for the current filter panel open state across pages
+    dcc.Store(id='filter-open-store', data=False),
     html.Div(id='print-trigger', style={'display': 'none'}),
     # Logout confirmation modal
     logout_modal,

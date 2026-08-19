@@ -30,7 +30,6 @@ def get_user_db_engine():
 
 layout = html.Div([
     get_lottie_animation_component(),
-    dbc.Container([  
     dbc.Container([
         # Filter Section - Similar to Dashboard Layout
         dbc.Collapse([
@@ -256,21 +255,6 @@ layout = html.Div([
                         )
                     ], )
                 ], width=12, md=6, lg=3, className="mb-4"),            
-
-            dbc.Col([
-                html.Div([
-                    dbc.Button([
-                        html.I(className="fas fa-sync me-2"),
-                        "Refresh Analysis"
-                    ], id="refresh-project-button", color="primary", className="w-30 w-md-auto"),
-                    dbc.Button([
-                        html.I(className="fas fa-download me-1"),
-                        "Download Summary"
-                    ], id="download-summary-btn", color="success", className="ms-2 w-30 w-md-auto"),
-                    dcc.Download(id="download-summary-csv")
-                ], className="d-flex justify-content-center justify-content-md-start mb-4")
-            ], width=12)
-
 
         ], className="mb-4"),
                         
@@ -507,8 +491,7 @@ layout = html.Div([
                 )
             ], width=12, lg=1, className="d-flex align-items-center justify-content-center")
         ])
-    ], className="mt-4", fluid=True)
-    ], className="mt-4", fluid=True, style={"paddingTop": "20px"}),
+    ], id="main-content", className="mt-4", fluid=True, style={"paddingTop": "20px"}),
     
     # Modals for detailed analysis
     dbc.Modal([
@@ -1974,14 +1957,13 @@ def download_summary_csv(n_clicks, stands_sold, stands_reserved, stands_availabl
      Output("project-data-table", "data"),
      Output("agent-data-table", "columns"),
      Output("agent-data-table", "data")],
-    [Input("refresh-project-button", "n_clicks")],
-    [Input("project-year-dropdown", "value"),
-     Input("project-month-dropdown", "value"),
-     Input("project-week-dropdown", "value"),
-     Input("project-project-dropdown", "value"),
-     Input("project-phase-grouping-dropdown", "value")]
+   [Input("project-year-dropdown", "value"),
+    Input("project-month-dropdown", "value"),
+    Input("project-week-dropdown", "value"),
+    Input("project-project-dropdown", "value"),
+    Input("project-phase-grouping-dropdown", "value")]
 )
-def update_project_analysis(n_clicks, selected_year, selected_month, selected_week, selected_project, phase_grouping):
+def update_project_analysis(selected_year, selected_month, selected_week, selected_project, phase_grouping):
     engine = get_user_db_engine()
     
     if not engine:
